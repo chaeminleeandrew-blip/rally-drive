@@ -1002,6 +1002,14 @@ canvas#court {
       <!-- Tab: Ranking -->
       <div class="tab-panel" id="tab-rank">
         <div class="section-label" id="rankLabel">아레나 랭킹 (도전해서 XP 뺏기!)</div>
+        <div class="choice-grid" id="rankFilterGrid" style="grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;">
+          <button class="choice-btn selected" data-rank-filter="all"><strong>🏆 전체 XP</strong></button>
+          <button class="choice-btn" data-rank-filter="pvp"><strong>⚔️ 개인전</strong></button>
+          <button class="choice-btn" data-rank-filter="easy"><strong>🟢 Easy</strong></button>
+          <button class="choice-btn" data-rank-filter="normal"><strong>🔵 Normal</strong></button>
+          <button class="choice-btn" data-rank-filter="hard"><strong>🟠 Hard</strong></button>
+          <button class="choice-btn" data-rank-filter="impossible"><strong>🔥 Impossible</strong></button>
+        </div>
         <div class="web-note" id="rankNote">
           <strong>🌐 웹 버전 랭킹 안내</strong>
           웹 버전은 내 브라우저 기록이 저장되며, 글로벌 실시간 매칭·랭킹은 Vercel/DB 연동 시 확장 가능합니다. 연습·AI 랭크 매치는 <em>경기</em> 탭에서 지금 바로 플레이할 수 있어요.
@@ -1611,18 +1619,36 @@ canvas#court {
   window.addEventListener('resize', resize);
   resize();
 
-  // --- Hub Rendering (safe textContent only!) ---
-  function renderHubData() {
-    document.getElementById('profName').textContent = myProfile.nickname;
-    document.getElementById('profTier').textContent = myProfile.tier;
-    document.getElementById('profXp').textContent = `XP ${myProfile.xp} · ${myProfile.wins}승 ${myProfile.losses}패 · 최고 랠리 ${myProfile.best_rally}`;
-    document.getElementById('profCoins').textContent = `🪙 ${myProfile.coins}`;
-    sbMeName.textContent = `🏓 ${myProfile.nickname}`;
+  let rankFilter = 'all';
+  document.querySelectorAll('#rankFilterGrid .choice-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      rankFilter = btn.dataset.rankFilter || 'all';
+      document.querySelectorAll('#rankFilterGrid .choice-btn').forEach(b => b.classList.toggle('selected', b === btn));
+      renderRankingList();
+    });
+  });
 
-    // Ranking
+  function renderRankingList() {
     const rankList = document.getElementById('rankList');
+    if (!rankList) return;
     rankList.innerHTML = '';
-    leaderboard.forEach(entry => {
+    const diffNames = { easy: 'Easy', normal: 'Normal', hard: 'Hard', impossible: 'Impossible' };
+    const sorted = [...leaderboard].sort((a, b) => {
+      if (rankFilter === 'pvp') {
+        const aw = a.pvp_wins || 0, bw = b.pvp_wins || 0;
+        if (bw !== aw) return bw - aw;
+        return (b.xp || 0) - (a.xp || 0);
+      }
+      if (diffNames[rankFilter]) {
+        const aw = (a.diff_wins && a.diff_wins[rankFilter]) || 0;
+        const bw = (b.diff_wins && b.diff_wins[rankFilter]) || 0;
+        if (bw !== aw) return bw - aw;
+        return (b.xp || 0) - (a.xp || 0);
+      }
+      return (b.xp || 0) - (a.xp || 0);
+    });
+
+    sorted.forEach((entry, idx) => {
       const row = document.createElement('div');
       row.className = 'list-row' + (entry.user_id === myProfile.user_id ? ' me' : '');
 
@@ -1631,7 +1657,7 @@ canvas#court {
 
       const rNum = document.createElement('div');
       rNum.className = 'rank-num';
-      rNum.textContent = String(entry.rank);
+      rNum.textContent = String(idx + 1);
 
       const info = document.createElement('div');
       info.className = 'row-info';
@@ -1642,7 +1668,14 @@ canvas#court {
 
       const sub = document.createElement('div');
       sub.className = 'row-sub';
-      sub.textContent = `XP ${entry.xp} · ${entry.wins}승 ${entry.losses}패 · 최고 ${entry.best_rally}`;
+      if (rankFilter === 'pvp') {
+        sub.textContent = `개인전 ${entry.pvp_wins || 0}승 ${entry.pvp_losses || 0}패 · XP ${entry.xp}`;
+      } else if (diffNames[rankFilter]) {
+        const dw = (entry.diff_wins && entry.diff_wins[rankFilter]) || 0;
+        sub.textContent = `${diffNames[rankFilter]} ${dw}승 · 전체 ${entry.wins}승 ${entry.losses}패`;
+      } else {
+        sub.textContent = `XP ${entry.xp} · ${entry.wins}승 ${entry.losses}패 · 최고 ${entry.best_rally}`;
+      }
 
       info.appendChild(title);
       info.appendChild(sub);
@@ -1665,6 +1698,18 @@ canvas#court {
       }
       rankList.appendChild(row);
     });
+  }
+
+  // --- Hub Rendering (safe textContent only!) ---
+  function renderHubData() {
+    document.getElementById('profName').textContent = myProfile.nickname;
+    document.getElementById('profTier').textContent = myProfile.tier;
+    document.getElementById('profXp').textContent = `XP ${myProfile.xp} · ${myProfile.wins}승 ${myProfile.losses}패 · 최고 랠리 ${myProfile.best_rally}`;
+    document.getElementById('profCoins').textContent = `🪙 ${myProfile.coins}`;
+    sbMeName.textContent = `🏓 ${myProfile.nickname}`;
+
+    // Ranking
+    renderRankingList();
 
     // Shop
     const shopList = document.getElementById('shopList');
