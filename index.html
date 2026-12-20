@@ -1235,9 +1235,9 @@ canvas#court {
   function localFinishMatch(payload) {
     const diffMult = { easy: 1.0, normal: 1.35, hard: 1.8, impossible: 2.4 }[payload.diff] || 1.2;
     let baseXp = payload.won ? 35 : 12;
-    if (payload.is_ranked && payload.won) baseXp += 30;
+    if ((payload.is_ranked || payload.is_duel) && payload.won) baseXp += 30;
     const xpGain = Math.floor((baseXp + payload.max_rally * 1.5 + payload.perfects * 3) * diffMult);
-    const coinGain = Math.floor(((payload.won ? 25 : 8) + payload.max_rally * 1.1 + payload.perfects * 2) * diffMult);
+    const coinGain = payload.is_duel ? (payload.won ? 60 : 0) : (payload.won ? 30 : 0);
     const p = cloneProfile(myProfile);
     p.user_id = p.user_id || LOCAL_USER_ID;
     p.xp = (p.xp || 0) + xpGain;
@@ -1896,6 +1896,7 @@ canvas#court {
         perfects: perfectCount,
         diff,
         is_ranked: Boolean(rankedOpponent),
+        is_duel: Boolean(activeDuelCode || rankedOpponent),
         opponent_id: rankedOpponent ? rankedOpponent.user_id : null
       };
       const res = await apiJson('api/match', {
