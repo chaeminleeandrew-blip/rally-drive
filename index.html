@@ -1,0 +1,2666 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="RALLY DRIVE — 3D table tennis arcade game. Topspin, chiquita, smash, and Impossible AI.">
+<meta name="theme-color" content="#120c24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RALLY DRIVE">
+<meta property="og:title" content="RALLY DRIVE — 3D Table Tennis">
+<meta property="og:description" content="3D table tennis arcade game — topspin, chiquita, smash, and Impossible AI.">
+<meta property="og:type" content="website">
+<title>RALLY DRIVE — 3D Table Tennis</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%93%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23120c24'/%3E%3Ctext y='.86em' x='50' text-anchor='middle' font-size='72'%3E%F0%9F%8F%93%3C/text%3E%3C/svg%3E">
+<style>
+/*
+  Three looks considered:
+  1. Warm wooden gym floor with a green flip scoreboard.
+  2. Dark pro table tennis arena — deep purple/indigo floor, cobalt-blue 3D table, crisp white net, yellow arcade rally counter.
+  3. Neon retro arcade cabinet with CRT scanlines.
+
+  Chosen: #2 Dark pro table tennis arena. No backdrop-filter blurs so iOS WebView stays locked at 60fps.
+*/
+:root {
+  --bg: #120c24;
+  --panel: rgba(16, 12, 32, 0.94);
+  --border: rgba(255, 255, 255, 0.14);
+  --text: #f7f8ff;
+  --muted: rgba(235, 238, 255, 0.65);
+  --accent: #ffd426;
+  --accent-2: #38bdf8;
+  --danger: #ff4d5e;
+  --good: #34d399;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow: hidden;
+}
+
+.app {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-width: 560px;
+  margin: 0 auto;
+  background: #120c24;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 600px) {
+  body {
+    background: #070510;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .app {
+    height: min(94dvh, 880px);
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+  }
+}
+
+canvas#court {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* Top HUD */
+.hud-top {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 10px) + 8px) 12px 6px;
+  pointer-events: none;
+}
+
+.hud-left {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(14, 10, 28, 0.90);
+  border: 1px solid var(--border);
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-family: 'Barlow Condensed', 'Pretendard', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+
+.stat-pill .sep { opacity: 0.35; }
+.stat-pill .best { color: var(--accent); }
+
+.stamina-wrap {
+  width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stamina-label {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.stamina-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.stamina-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+}
+
+.stamina-fill.low {
+  background: linear-gradient(90deg, #f97316, #ff4d5e);
+}
+
+.hud-actions {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: rgba(16, 12, 34, 0.92);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.icon-btn:active { transform: scale(0.94); }
+.icon-btn.danger {
+  background: rgba(195, 32, 58, 0.92);
+  border-color: rgba(255, 130, 148, 0.45);
+}
+.icon-btn span {
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.85);
+}
+
+/* Rally Banner */
+.rally-banner {
+  position: relative;
+  z-index: 8;
+  text-align: center;
+  margin-top: 2px;
+  pointer-events: none;
+}
+
+.rally-num {
+  font-family: 'Black Han Sans', 'Barlow Condensed', sans-serif;
+  font-size: clamp(32px, 8.5vw, 44px);
+  line-height: 1;
+  color: var(--accent);
+  text-shadow: 0 3px 0 #7a4b00, 0 6px 14px rgba(0, 0, 0, 0.65);
+  letter-spacing: 0.02em;
+  display: inline-block;
+}
+
+.rally-num.pop {
+  animation: rallyPop 0.16s ease-out;
+}
+
+@keyframes rallyPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+.serve-hint {
+  margin-top: 5px;
+  display: inline-block;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 212, 38, 0.22);
+  border: 1px solid rgba(255, 212, 38, 0.5);
+  color: #ffe98a;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0;
+}
+
+.serve-hint.show { opacity: 1; }
+
+.duel-pill {
+  margin-top: 4px;
+  display: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+}
+.duel-pill.show { display: inline-block; }
+
+/* Bottom HUD & Skill Bar */
+.hud-bottom {
+  position: relative;
+  z-index: 10;
+  margin-top: auto;
+  padding: 0 12px calc(env(safe-area-inset-bottom, 10px) + 10px);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.scoreboard-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scoreboard {
+  background: rgba(12, 10, 24, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  overflow: hidden;
+  min-width: 196px;
+}
+
+.sb-head {
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+  color: #111;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.sb-line {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sb-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.sb-serve-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+}
+.sb-serve-dot.active { opacity: 1; }
+
+.sb-sets {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 14px;
+  color: var(--muted);
+  min-width: 14px;
+  text-align: center;
+}
+
+.sb-pts {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  color: #fff;
+  min-width: 22px;
+  text-align: right;
+}
+
+.shot-badge {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(14, 10, 28, 0.92);
+  border: 1px solid var(--border);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-2);
+  text-align: right;
+  opacity: 0;
+}
+.shot-badge.show { opacity: 1; }
+
+.controls-guide {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.skill-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.skill-btn {
+  min-height: 50px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(16, 12, 34, 0.94);
+  color: #fff;
+  font-family: 'Pretendard', sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.skill-btn:active { transform: scale(0.93); }
+.skill-btn small {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.skill-btn.topspin { border-color: rgba(255, 212, 38, 0.5); color: #ffe98a; }
+.skill-btn.curve   { border-color: rgba(192, 132, 252, 0.5); color: #e9d5ff; }
+.skill-btn.chop    { border-color: rgba(56, 189, 248, 0.5); color: #bae6fd; }
+.skill-btn.block   { border-color: rgba(52, 211, 153, 0.5); color: #a7f3d0; }
+.skill-btn.disabled { opacity: 0.36; }
+
+/* Overlay / Hub Sheet */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(8, 6, 18, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.overlay.hidden { display: none; }
+
+.sheet {
+  width: 100%;
+  max-width: 400px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1d153b 0%, #120d26 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  padding: 18px 16px 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.profile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 12px;
+}
+
+.profile-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.tier-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 212, 38, 0.18);
+  color: var(--accent);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.edit-nick-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.profile-xp {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.coin-pill {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.hub-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.hub-tab {
+  min-height: 40px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hub-tab.active {
+  background: rgba(255, 212, 38, 0.18);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+.sheet-title {
+  font-family: 'Black Han Sans', 'Pretendard', sans-serif;
+  font-size: 24px;
+  color: var(--accent);
+  text-align: center;
+  margin: 0 0 4px;
+}
+
+.sheet-sub {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+.section-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0 0 7px;
+}
+
+.mode-grid, .diff-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.choice-btn {
+  min-height: 46px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.choice-btn small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.choice-btn.selected {
+  background: rgba(255, 212, 38, 0.18);
+  border-color: var(--accent);
+  color: #fff6c2;
+}
+
+.primary-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+  border: none;
+  background: linear-gradient(135deg, #ffd426, #f59e0b);
+  color: #140f02;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.primary-btn:active { transform: scale(0.98); }
+
+.secondary-btn {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Lists for Ranking & Shop */
+.list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 310px;
+  overflow-y: auto;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.list-row.me {
+  border-color: rgba(255, 212, 38, 0.55);
+  background: rgba(255, 212, 38, 0.09);
+}
+
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.rank-num {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent);
+  width: 22px;
+  text-align: center;
+}
+
+.row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.row-title {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mini-btn {
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mini-btn.gold {
+  background: #ffd426;
+  color: #140f02;
+  border-color: #ffd426;
+}
+
+.mini-btn.equipped {
+  background: rgba(52, 211, 153, 0.2);
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.4);
+  flex-shrink: 0;
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.text-input {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.duel-box {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 12px;
+}
+
+/* Static web build notices (ranking / online tabs) */
+[hidden] { display: none !important; }
+
+.web-note {
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+  color: #d9efff;
+  font-size: 12px;
+  line-height: 1.55;
+  margin-bottom: 12px;
+}
+
+.web-note strong {
+  display: block;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+
+.web-note em {
+  font-style: normal;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+
+.result-stat {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 9px 6px;
+  text-align: center;
+}
+
+.result-stat .val {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.result-stat .lbl {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.new-best {
+  display: inline-block;
+  margin: 0 auto 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  color: #6ee7b7;
+  font-size: 12px;
+  font-weight: 800;
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <canvas id="court"></canvas>
+
+  <div class="hud-top">
+    <div class="hud-left">
+      <div class="stat-pill">
+        <span id="hudDiff">Impossible</span>
+        <span class="sep">|</span>
+        <span>Rally <span id="hudRally">0</span></span>
+        <span class="sep">|</span>
+        <span class="best">Best <span id="hudBest">0</span></span>
+      </div>
+      <div class="stamina-wrap">
+        <div class="stamina-label">
+          <span>STAMINA</span>
+          <span id="staminaPct">100%</span>
+        </div>
+        <div class="stamina-track">
+          <div class="stamina-fill" id="staminaFill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button class="icon-btn" id="btnSound" aria-label="효과음">🔊<span>Sound</span></button>
+      <button class="icon-btn" id="btnPause" aria-label="일시정지">⏸<span>Pause</span></button>
+      <button class="icon-btn danger" id="btnMenu" aria-label="메뉴">☰<span>Hub</span></button>
+    </div>
+  </div>
+
+  <div class="rally-banner">
+    <div class="rally-num" id="rallyNum">RALLY 0</div><br>
+    <div class="serve-hint" id="serveHint">서브: 아래 스킬 버튼이나 스와이프로 서브!</div><br>
+    <div class="duel-pill" id="duelPill">온라인 방 #0000 · 상대 점수 0</div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="scoreboard-row">
+      <div class="scoreboard">
+        <div class="sb-head">
+          <span id="sbTitle">MS · Impossible</span>
+          <span id="sbModeTag">11PT MATCH</span>
+        </div>
+        <div class="sb-line">
+          <div class="sb-name">
+            <span id="sbAiName">🤖 AI</span>
+            <span class="sb-serve-dot" id="dotAi"></span>
+          </div>
+          <div class="sb-sets" id="setsAi">0</div>
+          <div class="sb-pts" id="ptsAi">0</div>
+        </div>
+        <div class="sb-line">
+          <div class="sb-name">
+            <span id="sbMeName">🏓 나</span>
+            <span class="sb-serve-dot active" id="dotMe"></span>
+          </div>
+          <div class="sb-sets" id="setsMe">0</div>
+          <div class="sb-pts" id="ptsMe">0</div>
+        </div>
+      </div>
+
+      <div class="shot-badge" id="shotBadge">FH TOPSPIN</div>
+    </div>
+
+    <div class="controls-guide">화면 드래그로 이동 · 아래 스킬 버튼(또는 스와이프)으로 기술 발동</div>
+
+    <div class="skill-bar">
+      <button class="skill-btn topspin" data-skill="drive">🔥 톱스핀<small>고속서브 / 스매시</small></button>
+      <button class="skill-btn curve" data-skill="sidespin">⚡ 횡회전<small>커브 / 치키타</small></button>
+      <button class="skill-btn chop" data-skill="chop">❄️ 커트<small>짧은서브 / 수비</small></button>
+      <button class="skill-btn block" data-skill="block">🛡️ 블록<small>스태미나 +10</small></button>
+    </div>
+  </div>
+
+  <!-- Main Hub Overlay -->
+  <div class="overlay" id="menuOverlay">
+    <div class="sheet">
+      <div class="profile-bar">
+        <div class="profile-left">
+          <div class="profile-name-row">
+            <span id="profName">플레이어</span>
+            <span class="tier-tag" id="profTier">Bronze</span>
+            <button class="edit-nick-btn" id="btnEditNick">수정</button>
+          </div>
+          <div class="profile-xp" id="profXp">XP 100 · 0승 0패 · 최고 랠리 0</div>
+        </div>
+        <div class="coin-pill" id="profCoins">🪙 60</div>
+      </div>
+
+      <div class="input-row hidden" id="nickEditBox" style="margin-bottom:12px;">
+        <input class="text-input" id="nickInput" maxlength="14" placeholder="새 닉네임 입력">
+        <button class="mini-btn gold" id="btnSaveNick">저장</button>
+      </div>
+
+      <div class="hub-tabs">
+        <button class="hub-tab active" data-tab="play">🏓 경기</button>
+        <button class="hub-tab" data-tab="rank">🏆 랭킹</button>
+        <button class="hub-tab" data-tab="online">⚔️ 대전</button>
+        <button class="hub-tab" data-tab="shop">🛒 상점</button>
+      </div>
+
+      <!-- Tab: Play -->
+      <div class="tab-panel active" id="tab-play">
+        <div class="section-label">게임 모드</div>
+        <div class="mode-grid" id="modeGrid">
+          <button class="choice-btn selected" data-mode="match">
+            <span>🏆 11점 매치</span>
+            <small>3판 2선승 · XP/코인</small>
+          </button>
+          <button class="choice-btn" data-mode="rally">
+            <span>🔥 무한 랠리</span>
+            <small>최고 랠리 기록 도전</small>
+          </button>
+        </div>
+
+        <div class="section-label">AI 난이도</div>
+        <div class="diff-grid" id="diffGrid">
+          <button class="choice-btn" data-diff="easy">
+            <span>Easy</span>
+            <small id="best-easy">Best 0</small>
+          </button>
+          <button class="choice-btn" data-diff="normal">
+            <span>Normal</span>
+            <small id="best-normal">Best 0</small>
+          </button>
+          <button class="choice-btn" data-diff="hard">
+            <span>Hard</span>
+            <small id="best-hard">Best 0</small>
+          </button>
+          <button class="choice-btn selected" data-diff="impossible">
+            <span>Impossible</span>
+            <small id="best-impossible">Best 0</small>
+          </button>
+        </div>
+
+        <button class="primary-btn" id="btnStart">경기 시작</button>
+      </div>
+
+      <!-- Tab: Ranking -->
+      <div class="tab-panel" id="tab-rank">
+        <div class="section-label" id="rankLabel">아레나 랭킹 (도전해서 XP 뺏기!)</div>
+        <div class="web-note" id="rankNote">
+          <strong>🌐 웹 버전 랭킹 안내</strong>
+          웹 버전은 내 브라우저 기록이 저장되며, 글로벌 실시간 매칭·랭킹은 Vercel/DB 연동 시 확장 가능합니다. 연습·AI 랭크 매치는 <em>경기</em> 탭에서 지금 바로 플레이할 수 있어요.
+        </div>
+        <div class="list-stack" id="rankList"></div>
+      </div>
+
+      <!-- Tab: Online Duel -->
+      <div class="tab-panel" id="tab-online">
+        <div class="web-note" id="onlineNote">
+          <strong>🌐 웹 버전 온라인 대전 안내</strong>
+          웹 버전은 내 브라우저 기록이 저장되며, 글로벌 실시간 매칭·랭킹은 Vercel/DB 연동 시 확장 가능합니다. 지금은 <em>경기</em> 탭에서 AI 상대로 연습·랭크 매치를 바로 즐길 수 있어요.
+        </div>
+        <div id="onlineLive" hidden>
+          <div class="duel-box">
+            <div class="section-label">온라인 매치메이킹</div>
+            <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">
+              상대 유저를 찾은 뒤 매칭되면 경기가 시작돼요. (상단 ⋯ → Share로 친구를 초대해 같이 플레이)
+            </p>
+            <button class="primary-btn" id="btnFindMatch">🔍 상대 유저 찾기</button>
+            <div id="matchmakingBox" class="hidden" style="margin-top:10px; text-align:center;">
+              <div id="matchStatusText" style="font-size:13px; font-weight:700; color:var(--accent); margin-bottom:8px;">상대 유저를 찾는 중...</div>
+              <button class="secondary-btn" id="btnCancelMatch" style="margin-top:0;">찾기 취소</button>
+            </div>
+          </div>
+          <div class="duel-box">
+            <div class="section-label">방 번호로 바로 참가</div>
+            <div class="input-row">
+              <input class="text-input" id="duelCodeInput" placeholder="4자리 코드 (예: 4821)" maxlength="6">
+              <button class="mini-btn gold" id="btnJoinDuel">참가</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Shop -->
+      <div class="tab-panel" id="tab-shop">
+        <div class="section-label">장비 상점 (코인으로 구매 · 즉시 장착)</div>
+        <div class="list-stack" id="shopList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div class="overlay hidden" id="pauseOverlay">
+    <div class="sheet" style="text-align:center;">
+      <h2 class="sheet-title">일시정지</h2>
+      <p class="sheet-sub">잠깐 숨 고르고 다시 랠리를 이어가세요</p>
+      <button class="primary-btn" id="btnResume">계속하기</button>
+      <button class="secondary-btn" id="btnRestart">처음부터 다시</button>
+      <button class="secondary-btn" id="btnOpenMenu">허브(랭킹·상점·난이도)</button>
+    </div>
+  </div>
+
+  <!-- Result Overlay -->
+  <div class="overlay hidden" id="resultOverlay">
+    <div class="sheet" style="text-align:center;">
+      <div class="new-best hidden" id="newBestTag">🎉 NEW BEST RALLY!</div>
+      <h2 class="sheet-title" id="resultTitle">VICTORY!</h2>
+      <p class="sheet-sub" id="resultSub">세트 스코어 2 : 0</p>
+      <div class="result-stats">
+        <div class="result-stat">
+          <div class="val" id="resMaxRally">0</div>
+          <div class="lbl">최대 랠리</div>
+        </div>
+        <div class="result-stat">
+          <div class="val" id="resXp">+0</div>
+          <div class="lbl">획득 XP</div>
+        </div>
+        <div class="result-stat">
+          <div class="val" id="resCoins">+0</div>
+          <div class="lbl">획득 코인</div>
+        </div>
+      </div>
+      <button class="primary-btn" id="btnPlayAgain">다시 한 판</button>
+      <button class="secondary-btn" id="btnResultMenu">허브(랭킹·상점)로</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('court');
+  const ctx = canvas.getContext('2d');
+
+  // --- Offscreen static background cache (eliminates per-frame gradient/crowd lag!) ---
+  const bgCanvas = document.createElement('canvas');
+  const bgCtx = bgCanvas.getContext('2d');
+
+  // --- Audio ---
+  let audioCtx = null;
+  let soundOn = localStorage.getItem('rally_sound') !== 'off';
+  function initAudio() {
+    if (!soundOn) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function playTone(freq, dur, type = 'triangle', gainVal = 0.14) {
+    if (!soundOn || !audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(80, freq * 0.55), now + dur);
+      g.gain.setValueAtTime(gainVal, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    } catch (_) {}
+  }
+  const sfxBounce = () => playTone(680, 0.045, 'sine', 0.1);
+  const sfxHit = (power) => playTone(power === 'drive' ? 420 : power === 'chop' ? 310 : 360, 0.075, 'triangle', 0.16);
+  const sfxPoint = (won) => {
+    playTone(won ? 587 : 220, 0.12, 'sine', 0.12);
+    if (won) setTimeout(() => playTone(880, 0.16, 'sine', 0.12), 70);
+  };
+
+  // --- Difficulties & Backend State ---
+  const DIFFS = {
+    easy:       { label: 'Easy',       speed: 1.02, aiSpeed: 2.30, aiSpread: 0.54, aiErr: 0.05, aiDrive: 0.35 },
+    normal:     { label: 'Normal',     speed: 1.25, aiSpeed: 3.40, aiSpread: 0.70, aiErr: 0.015, aiDrive: 0.58 },
+    hard:       { label: 'Hard',       speed: 1.50, aiSpeed: 5.20, aiSpread: 0.84, aiErr: 0.003, aiDrive: 0.78 },
+    impossible: { label: 'Impossible', speed: 1.75, aiSpeed: 8.50, aiSpread: 0.94, aiErr: 0.00, aiDrive: 0.90 }
+  };
+
+  let mode = localStorage.getItem('rally_mode') || 'match';
+  let diff = localStorage.getItem('rally_diff') || 'impossible';
+  if (!DIFFS[diff]) diff = 'impossible';
+
+  // --- Static Web Build: embedded shop catalog (same items as the Pickle mini-app backend) ---
+  const EMBEDDED_SHOP = [
+    // Rackets
+    { id: 'racket_red',    type: 'racket', name: '클래식 레드',   price: 0,   color: '#ef4444', perk: '기본 밸런스',          stat: { power: 1.0,  spin: 1.0,  stam: 1.0 } },
+    { id: 'racket_carbon', type: 'racket', name: '카본 블랙',     price: 120, color: '#1e293b', perk: '스매시 파워 +8%',      stat: { power: 1.08, spin: 1.0,  stam: 1.0 } },
+    { id: 'racket_neon',   type: 'racket', name: '네온 퍼플',     price: 220, color: '#a855f7', perk: '톱스핀/횡회전 +12%',    stat: { power: 1.02, spin: 1.12, stam: 1.0 } },
+    { id: 'racket_gold',   type: 'racket', name: '챔피언 골드',   price: 380, color: '#f59e0b', perk: '스태미나 회복 +20%',   stat: { power: 1.05, spin: 1.05, stam: 1.20 } },
+    // Balls
+    { id: 'ball_white',    type: 'ball',   name: '3성 화이트',    price: 0,   color: '#ffffff', perk: '기본 공인구' },
+    { id: 'ball_cyan',     type: 'ball',   name: '네온 시안',     price: 90,  color: '#38bdf8', perk: '시원한 시안 잔상' },
+    { id: 'ball_gold',     type: 'ball',   name: '골든 스타',     price: 180, color: '#ffd426', perk: '황금빛 궤적' },
+    { id: 'ball_fire',     type: 'ball',   name: '파이어볼',      price: 300, color: '#ff4d5e', perk: '불꽃 스파크 궤적' },
+    // Tables
+    { id: 'table_blue',    type: 'table',  name: '프로 코발트',   price: 0,   top: '#114bc4', bot: '#2979ff', side: '#082463', perk: '기본 아레나' },
+    { id: 'table_green',   type: 'table',  name: '에메랄드 마스터', price: 150, top: '#065f46', bot: '#10b981', side: '#064e3b', perk: '클래식 그린 코트' },
+    { id: 'table_dark',    type: 'table',  name: '미드나잇 골드', price: 280, top: '#18181b', bot: '#3f3f46', side: '#09090b', perk: '블랙 코트' },
+    { id: 'table_cyber',   type: 'table',  name: '사이버 바이올렛', price: 350, top: '#4c1d95', bot: '#7c3aed', side: '#2e1065', perk: '네온 퍼플 코트' }
+  ];
+
+  const initial = window.initialData || {};
+  let shopCatalog = (initial.shop && initial.shop.length) ? initial.shop : EMBEDDED_SHOP;
+  let leaderboard = initial.leaderboard || [];
+  let myProfile = {
+    user_id: 'local-player',
+    nickname: '플레이어',
+    xp: 100,
+    tier: 'Bronze',
+    coins: 60,
+    wins: 0,
+    losses: 0,
+    best_rally: 0,
+    inventory: ['racket_red', 'ball_white', 'table_blue'],
+    equipped: { racket: 'racket_red', ball: 'ball_white', table: 'table_blue' }
+  };
+
+  let rankedOpponent = null; // { user_id, nickname, bot_diff, bot_drive }
+  let activeDuelCode = null;
+  let duelSyncTimer = 0;
+
+  // --- Local browser profile (static web fallback when no backend answers) ---
+  const LOCAL_PROFILE_KEY = 'rally_drive_profile_v1';
+  const LOCAL_USER_ID = 'local-player';
+  let usingLocalProfile = true;
+
+  function getTier(xp) {
+    if (xp >= 2500) return 'Grandmaster';
+    if (xp >= 1800) return 'Master';
+    if (xp >= 1200) return 'Diamond';
+    if (xp >= 800)  return 'Platinum';
+    if (xp >= 450)  return 'Gold';
+    if (xp >= 200)  return 'Silver';
+    return 'Bronze';
+  }
+
+  function toLocalRecord(profile) {
+    const eq = profile.equipped || {};
+    const inv = Array.isArray(profile.inventory) ? profile.inventory.slice() : ['racket_red', 'ball_white', 'table_blue'];
+    return {
+      nickname: profile.nickname,
+      xp: profile.xp,
+      coins: profile.coins,
+      wins: profile.wins,
+      losses: profile.losses,
+      best_rally: profile.best_rally,
+      unlocked_items: inv,
+      equipped_paddle: eq.racket || 'racket_red',
+      equipped_ball: eq.ball || 'ball_white',
+      equipped_arena: eq.table || 'table_blue'
+    };
+  }
+
+  function fromLocalRecord(rec) {
+    const s = (rec && typeof rec === 'object') ? rec : {};
+    const num = (v, d) => (v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0) ? Math.floor(Number(v)) : d;
+    const defaultInv = ['racket_red', 'ball_white', 'table_blue'];
+    const validIds = new Set(shopCatalog.map(i => i.id));
+    const nickname = (typeof s.nickname === 'string' && s.nickname.trim()) ? s.nickname.trim().slice(0, 14) : '플레이어';
+    const xp = num(s.xp, 100);
+    const coins = num(s.coins, 60);
+    const wins = num(s.wins, 0);
+    const losses = num(s.losses, 0);
+    const bestRally = num(s.best_rally, 0);
+    let inv = Array.isArray(s.unlocked_items) ? s.unlocked_items.filter(id => typeof id === 'string' && validIds.has(id)) : defaultInv.slice();
+    for (const id of defaultInv) if (!inv.includes(id)) inv.push(id);
+    const pick = (val, type, fallback) => {
+      const item = shopCatalog.find(i => i.id === val && i.type === type);
+      return (item && inv.includes(val)) ? val : fallback;
+    };
+    return {
+      user_id: LOCAL_USER_ID,
+      nickname,
+      xp,
+      tier: getTier(xp),
+      coins,
+      wins,
+      losses,
+      best_rally: bestRally,
+      inventory: inv,
+      equipped: {
+        racket: pick(s.equipped_paddle, 'racket', 'racket_red'),
+        ball: pick(s.equipped_ball, 'ball', 'ball_white'),
+        table: pick(s.equipped_arena, 'table', 'table_blue')
+      }
+    };
+  }
+
+  function readLocalProfile() {
+    try { return fromLocalRecord(JSON.parse(localStorage.getItem(LOCAL_PROFILE_KEY) || 'null')); }
+    catch (_) { return fromLocalRecord(null); }
+  }
+
+  function writeLocalProfile(profile) {
+    try { localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(toLocalRecord(profile))); } catch (_) {}
+  }
+
+  function buildLocalLeaderboard() {
+    return [{
+      rank: 1,
+      user_id: myProfile.user_id || LOCAL_USER_ID,
+      nickname: myProfile.nickname,
+      xp: myProfile.xp,
+      tier: getTier(myProfile.xp),
+      wins: myProfile.wins,
+      losses: myProfile.losses,
+      best_rally: myProfile.best_rally,
+      is_bot: false,
+      bot_diff: diff,
+      bot_drive: 0.7
+    }];
+  }
+
+  function cloneProfile(p) {
+    return {
+      ...p,
+      inventory: Array.isArray(p.inventory) ? p.inventory.slice() : ['racket_red', 'ball_white', 'table_blue'],
+      equipped: { ...(p.equipped || { racket: 'racket_red', ball: 'ball_white', table: 'table_blue' }) }
+    };
+  }
+
+  // Local shop purchase / equip (mirrors the backend's /api/buy rules).
+  function localBuy(itemId) {
+    const item = shopCatalog.find(i => i.id === itemId);
+    if (!item) return { error: '상품을 찾을 수 없어요.' };
+    const p = cloneProfile(myProfile);
+    if (p.inventory.includes(itemId)) {
+      p.equipped[item.type] = itemId;
+      p.tier = getTier(p.xp || 0);
+      return { player: p };
+    }
+    if ((p.coins || 0) < item.price) return { error: '코인이 부족해요.' };
+    p.coins = (p.coins || 0) - item.price;
+    p.inventory.push(itemId);
+    p.equipped[item.type] = itemId;
+    p.tier = getTier(p.xp || 0);
+    return { player: p };
+  }
+
+  // Local match reward (same XP / coin formula as the backend's /api/match).
+  function localFinishMatch(payload) {
+    const diffMult = { easy: 1.0, normal: 1.35, hard: 1.8, impossible: 2.4 }[payload.diff] || 1.2;
+    let baseXp = payload.won ? 35 : 12;
+    if (payload.is_ranked && payload.won) baseXp += 30;
+    const xpGain = Math.floor((baseXp + payload.max_rally * 1.5 + payload.perfects * 3) * diffMult);
+    const coinGain = Math.floor(((payload.won ? 25 : 8) + payload.max_rally * 1.1 + payload.perfects * 2) * diffMult);
+    const p = cloneProfile(myProfile);
+    p.user_id = p.user_id || LOCAL_USER_ID;
+    p.xp = (p.xp || 0) + xpGain;
+    p.coins = (p.coins || 0) + coinGain;
+    p.wins = (p.wins || 0) + (payload.won ? 1 : 0);
+    p.losses = (p.losses || 0) + (payload.won ? 0 : 1);
+    p.best_rally = Math.max(p.best_rally || 0, payload.max_rally);
+    p.tier = getTier(p.xp);
+    myProfile = p;
+    writeLocalProfile(p);
+    return { player: p, leaderboard: buildLocalLeaderboard(), reward: { xp: xpGain, coins: coinGain } };
+  }
+
+  // Every backend call goes through here. Returns null when the response is not JSON
+  // (for example GitHub Pages answering 404 for /api/...), so the caller can fall back to localStorage.
+  async function apiJson(path, options) {
+    try {
+      const res = await fetch(path, options);
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) return null;
+      let data = null;
+      try { data = await res.json(); } catch (_) { return null; }
+      return { ok: res.ok, status: res.status, data };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setOnlineAvailability(available) {
+    const onlineNote = document.getElementById('onlineNote');
+    const onlineLive = document.getElementById('onlineLive');
+    const rankNote = document.getElementById('rankNote');
+    const rankLabel = document.getElementById('rankLabel');
+    if (onlineNote) onlineNote.hidden = available;
+    if (onlineLive) onlineLive.hidden = !available;
+    if (rankNote) rankNote.hidden = available;
+    if (rankLabel) rankLabel.textContent = available ? '아레나 랭킹 (도전해서 XP 뺏기!)' : '내 기록 (이 브라우저에 저장됨)';
+  }
+
+  function getEquippedItem(type) {
+    const id = myProfile.equipped && myProfile.equipped[type];
+    return shopCatalog.find(i => i.id === id) || null;
+  }
+
+  async function fetchMe() {
+    const r = await apiJson('api/me');
+    if (r && r.ok && r.data && r.data.player) {
+      usingLocalProfile = false;
+      myProfile = r.data.player;
+      if (r.data.leaderboard) leaderboard = r.data.leaderboard;
+      setOnlineAvailability(true);
+      renderHubData();
+      return;
+    }
+    // Static web build: restore the player's saved browser record instead.
+    usingLocalProfile = true;
+    if (!localStorage.getItem(LOCAL_PROFILE_KEY)) {
+      const fresh = readLocalProfile();
+      // Carry over any best-rally records saved before the profile existed.
+      fresh.best_rally = Math.max(0, ...Object.keys(DIFFS).map(k => getBest(k)));
+      writeLocalProfile(fresh);
+      myProfile = fresh;
+    } else {
+      myProfile = readLocalProfile();
+    }
+    leaderboard = buildLocalLeaderboard();
+    setOnlineAvailability(false);
+    renderHubData();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') fetchMe();
+  });
+
+  function getBest(d) {
+    return parseInt(localStorage.getItem('rally_best_' + d) || '0', 10) || 0;
+  }
+  function setBest(d, val) {
+    localStorage.setItem('rally_best_' + d, String(val));
+  }
+
+  // --- DOM refs ---
+  const hudDiff = document.getElementById('hudDiff');
+  const hudRally = document.getElementById('hudRally');
+  const hudBest = document.getElementById('hudBest');
+  const rallyNum = document.getElementById('rallyNum');
+  const serveHint = document.getElementById('serveHint');
+  const duelPill = document.getElementById('duelPill');
+  const staminaFill = document.getElementById('staminaFill');
+  const staminaPct = document.getElementById('staminaPct');
+  const sbTitle = document.getElementById('sbTitle');
+  const sbModeTag = document.getElementById('sbModeTag');
+  const sbAiName = document.getElementById('sbAiName');
+  const sbMeName = document.getElementById('sbMeName');
+  const ptsAi = document.getElementById('ptsAi');
+  const ptsMe = document.getElementById('ptsMe');
+  const setsAi = document.getElementById('setsAi');
+  const setsMe = document.getElementById('setsMe');
+  const dotAi = document.getElementById('dotAi');
+  const dotMe = document.getElementById('dotMe');
+  const shotBadge = document.getElementById('shotBadge');
+  const skillBtns = document.querySelectorAll('.skill-btn');
+
+  const menuOverlay = document.getElementById('menuOverlay');
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const resultOverlay = document.getElementById('resultOverlay');
+
+  // --- 3D Table & Court Constants ---
+  const TW = 0.76;
+  const TL = 1.37;
+  const NET_H = 0.16;
+
+  // --- Game State ---
+  let W = 400, H = 700, DPR = 1;
+  let state = 'menu';
+  let rally = 0;
+  let maxRallyInMatch = 0;
+  let perfectCount = 0;
+  let scoreMe = 0, scoreAi = 0;
+  let setsMeVal = 0, setsAiVal = 0;
+  let server = 'me';
+  let aiServeTimer = 0;
+  let pointPauseTimer = 0;
+  let shake = 0;
+
+  const player = {
+    x: 0, prevX: 0, vx: 0, z: -1.62, targetX: 0,
+    stamina: 100, swingTimer: 0, swingType: 'fore', shotKind: 'drive',
+    swingBuffer: 0, bufferedShot: null, tossTimer: 0
+  };
+
+  const ai = {
+    x: 0, prevX: 0, vx: 0, z: 1.62,
+    swingTimer: 0, swingType: 'fore', tossTimer: 0
+  };
+
+  const ball = {
+    x: 0, y: 0.25, z: -1.42,
+    vx: 0, vy: 0, vz: 0,
+    spin: 0, sideSpin: 0,
+    lastHitter: 'me',
+    bouncedOpponentHalf: false,
+    bouncedMyHalf: false,
+    isServeFirstBounce: false,
+    trail: [],
+    color: '#ffffff'
+  };
+
+  let pendingServe = null;
+  const popups = [];
+  const sparks = [];
+  const rings = [];
+
+  // --- 3D Camera Projection (Left-rear elevated 3/4 view) ---
+  const CAM = { x: -1.25, y: 2.25, z: -3.55 };
+  const LOOK = { x: 0.08, y: -0.10, z: 0.05 };
+  const CAM_FWD = (() => {
+    const dx = LOOK.x - CAM.x, dy = LOOK.y - CAM.y, dz = LOOK.z - CAM.z;
+    const len = Math.hypot(dx, dy, dz);
+    return { x: dx / len, y: dy / len, z: dz / len };
+  })();
+  const CAM_RIGHT = (() => {
+    const rx = CAM_FWD.z, rz = -CAM_FWD.x;
+    const len = Math.hypot(rx, rz);
+    return { x: rx / len, y: 0, z: rz / len };
+  })();
+  const CAM_UP = (() => ({
+    x: CAM_FWD.y * CAM_RIGHT.z - CAM_FWD.z * CAM_RIGHT.y,
+    y: CAM_FWD.z * CAM_RIGHT.x - CAM_FWD.x * CAM_RIGHT.z,
+    z: CAM_FWD.x * CAM_RIGHT.y - CAM_FWD.y * CAM_RIGHT.x
+  }))();
+
+  function project(x, y, z) {
+    const vx = x - CAM.x, vy = y - CAM.y, vz = z - CAM.z;
+    const cz = vx * CAM_FWD.x + vy * CAM_FWD.y + vz * CAM_FWD.z;
+    const cx = vx * CAM_RIGHT.x + vy * CAM_RIGHT.y + vz * CAM_RIGHT.z;
+    const cy = vx * CAM_UP.x + vy * CAM_UP.y + vz * CAM_UP.z;
+    const focal = Math.min(W, H * 0.62) * 1.48;
+    const scale = focal / Math.max(0.35, cz);
+    return { x: W * 0.5 + cx * scale, y: H * 0.45 - cy * scale, s: scale };
+  }
+
+  function buildBackgroundCache() {
+    bgCanvas.width = Math.round(W * DPR);
+    bgCanvas.height = Math.round(H * DPR);
+    bgCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const horizonY = H * 0.28;
+    const skyGrad = bgCtx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, '#140b2e');
+    skyGrad.addColorStop(1, '#2b185a');
+    bgCtx.fillStyle = skyGrad;
+    bgCtx.fillRect(0, 0, W, horizonY);
+
+    bgCtx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let row = 0; row < 4; row++) {
+      const y = horizonY - 18 - row * 16;
+      for (let x = 14 + (row % 2) * 12; x < W; x += 24) {
+        bgCtx.beginPath();
+        bgCtx.arc(x, y, 4.2, 0, Math.PI * 2);
+        bgCtx.fill();
+      }
+    }
+
+    const flGrad = bgCtx.createLinearGradient(0, horizonY, 0, H);
+    flGrad.addColorStop(0, '#321c6b');
+    flGrad.addColorStop(0.5, '#1e1242');
+    flGrad.addColorStop(1, '#0d081e');
+    bgCtx.fillStyle = flGrad;
+    bgCtx.fillRect(0, horizonY, W, H - horizonY);
+
+    for (const [x0, x1, label] of [[-1.75, -0.15, 'RALLY DRIVE'], [0.05, 1.65, 'PRO ARENA']]) {
+      const b1 = project(x0, 0.25, 2.35);
+      const b2 = project(x1, 0.25, 2.35);
+      const b3 = project(x1, -0.75, 2.35);
+      const b4 = project(x0, -0.75, 2.35);
+      bgCtx.fillStyle = 'rgba(16, 11, 36, 0.94)';
+      bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      bgCtx.lineWidth = 1.5;
+      bgCtx.beginPath();
+      bgCtx.moveTo(b1.x, b1.y); bgCtx.lineTo(b2.x, b2.y);
+      bgCtx.lineTo(b3.x, b3.y); bgCtx.lineTo(b4.x, b4.y);
+      bgCtx.closePath();
+      bgCtx.fill(); bgCtx.stroke();
+
+      bgCtx.fillStyle = 'rgba(255,255,255,0.55)';
+      bgCtx.font = '700 10px "Barlow Condensed", sans-serif';
+      bgCtx.textAlign = 'center';
+      bgCtx.fillText(label, (b1.x + b2.x) * 0.5, (b1.y + b4.y) * 0.5 + 3);
+    }
+
+    const rf1 = project(1.72, -0.25, 2.35);
+    const rf2 = project(1.72, -0.25, -2.2);
+    const rf3 = project(1.72, -0.75, -2.2);
+    const rf4 = project(1.72, -0.75, 2.35);
+    bgCtx.fillStyle = 'rgba(72, 42, 148, 0.55)';
+    bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    bgCtx.lineWidth = 2;
+    bgCtx.beginPath();
+    bgCtx.moveTo(rf1.x, rf1.y); bgCtx.lineTo(rf2.x, rf2.y);
+    bgCtx.lineTo(rf3.x, rf3.y); bgCtx.lineTo(rf4.x, rf4.y);
+    bgCtx.closePath();
+    bgCtx.fill(); bgCtx.stroke();
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = rect.width;
+    H = rect.height;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    buildBackgroundCache();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Hub Rendering (safe textContent only!) ---
+  function renderHubData() {
+    document.getElementById('profName').textContent = myProfile.nickname;
+    document.getElementById('profTier').textContent = myProfile.tier;
+    document.getElementById('profXp').textContent = `XP ${myProfile.xp} · ${myProfile.wins}승 ${myProfile.losses}패 · 최고 랠리 ${myProfile.best_rally}`;
+    document.getElementById('profCoins').textContent = `🪙 ${myProfile.coins}`;
+    sbMeName.textContent = `🏓 ${myProfile.nickname}`;
+
+    // Ranking
+    const rankList = document.getElementById('rankList');
+    rankList.innerHTML = '';
+    leaderboard.forEach(entry => {
+      const row = document.createElement('div');
+      row.className = 'list-row' + (entry.user_id === myProfile.user_id ? ' me' : '');
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+
+      const rNum = document.createElement('div');
+      rNum.className = 'rank-num';
+      rNum.textContent = String(entry.rank);
+
+      const info = document.createElement('div');
+      info.className = 'row-info';
+
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = `${entry.nickname} (${entry.tier})`;
+
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = `XP ${entry.xp} · ${entry.wins}승 ${entry.losses}패 · 최고 ${entry.best_rally}`;
+
+      info.appendChild(title);
+      info.appendChild(sub);
+      main.appendChild(rNum);
+      main.appendChild(info);
+      row.appendChild(main);
+
+      if (entry.user_id !== myProfile.user_id) {
+        const btn = document.createElement('button');
+        btn.className = 'mini-btn gold';
+        btn.textContent = '도전';
+        btn.addEventListener('click', () => {
+          rankedOpponent = entry;
+          mode = 'match';
+          diff = DIFFS[entry.bot_diff] ? entry.bot_diff : 'hard';
+          activeDuelCode = null;
+          startNewGame();
+        });
+        row.appendChild(btn);
+      }
+      rankList.appendChild(row);
+    });
+
+    // Shop
+    const shopList = document.getElementById('shopList');
+    shopList.innerHTML = '';
+    shopCatalog.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+
+      const sw = document.createElement('div');
+      sw.className = 'swatch';
+      sw.style.background = item.color || item.bot || '#fff';
+
+      const info = document.createElement('div');
+      info.className = 'row-info';
+
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      const typeLabel = item.type === 'racket' ? '라켓' : item.type === 'ball' ? '공' : '테이블';
+      title.textContent = `[${typeLabel}] ${item.name}`;
+
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = item.perk;
+
+      info.appendChild(title);
+      info.appendChild(sub);
+      main.appendChild(sw);
+      main.appendChild(info);
+      row.appendChild(main);
+
+      const owned = myProfile.inventory.includes(item.id);
+      const equipped = myProfile.equipped[item.type] === item.id;
+
+      const btn = document.createElement('button');
+      if (equipped) {
+        btn.className = 'mini-btn equipped';
+        btn.textContent = '장착중';
+      } else if (owned) {
+        btn.className = 'mini-btn';
+        btn.textContent = '장착';
+      } else {
+        btn.className = 'mini-btn gold';
+        btn.textContent = `🪙 ${item.price}`;
+      }
+
+      btn.addEventListener('click', async () => {
+        if (equipped) return;
+        let result = null;
+        let fromLocal = false;
+        const res = await apiJson('api/buy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item_id: item.id })
+        });
+        if (res) {
+          if (res.ok && res.data && res.data.player) result = { player: res.data.player };
+          else result = { error: (res.data && res.data.error) || '구매할 수 없어요.' };
+        } else {
+          // No backend (static web): buy/equip and save to localStorage immediately.
+          result = localBuy(item.id);
+          fromLocal = true;
+        }
+        if (result.player) {
+          myProfile = result.player;
+          if (fromLocal) {
+            usingLocalProfile = true;
+            writeLocalProfile(myProfile);
+            leaderboard = buildLocalLeaderboard();
+          }
+          renderHubData();
+        } else if (result.error) {
+          btn.textContent = '코인 부족';
+          setTimeout(() => renderHubData(), 900);
+        }
+      });
+
+      row.appendChild(btn);
+      shopList.appendChild(row);
+    });
+  }
+
+  function refreshBestLabels() {
+    for (const k of Object.keys(DIFFS)) {
+      const el = document.getElementById('best-' + k);
+      if (el) el.textContent = 'Best ' + getBest(k);
+    }
+  }
+
+  function updateHUD() {
+    const d = DIFFS[diff];
+    hudDiff.textContent = rankedOpponent ? `vs ${rankedOpponent.nickname}` : d.label;
+    hudRally.textContent = rally;
+    hudBest.textContent = getBest(diff);
+    rallyNum.textContent = 'RALLY ' + rally;
+    sbTitle.textContent = rankedOpponent ? `RANKED · ${d.label}` : `MS · ${d.label}`;
+    sbModeTag.textContent = mode === 'match' ? '11PT MATCH' : 'RALLY MODE';
+    sbAiName.textContent = rankedOpponent ? `⚔️ ${rankedOpponent.nickname}` : '🤖 AI';
+    ptsMe.textContent = scoreMe;
+    ptsAi.textContent = scoreAi;
+    setsMe.textContent = setsMeVal;
+    setsAi.textContent = setsAiVal;
+    dotMe.classList.toggle('active', server === 'me');
+    dotAi.classList.toggle('active', server === 'ai');
+
+    const st = Math.max(0, Math.min(100, Math.round(player.stamina)));
+    staminaFill.style.width = st + '%';
+    staminaFill.classList.toggle('low', st < 30);
+    staminaPct.textContent = st + '%';
+
+    skillBtns.forEach(btn => {
+      const sk = btn.dataset.skill;
+      const need = sk === 'drive' ? 12 : sk === 'sidespin' ? 9 : sk === 'chop' ? 4 : 0;
+      btn.classList.toggle('disabled', state === 'playing' && st < need);
+    });
+
+    serveHint.classList.toggle('show', state === 'serve_wait' && server === 'me');
+    duelPill.classList.toggle('show', Boolean(activeDuelCode));
+  }
+
+  function bumpRallyUI() {
+    rallyNum.classList.remove('pop');
+    void rallyNum.offsetWidth;
+    rallyNum.classList.add('pop');
+  }
+
+  let shotBadgeTimer = 0;
+  function showShotBadge(text, color) {
+    shotBadge.textContent = text;
+    shotBadge.style.color = color;
+    shotBadge.classList.add('show');
+    shotBadgeTimer = 1.0;
+  }
+
+  function addPopup(x, y, z, text, color) {
+    popups.push({ x, y, z, text, color, life: 0.72, maxLife: 0.72 });
+  }
+  function addRing(x, y, z, color, maxR = 0.22) {
+    rings.push({ x, y, z, r: 0.03, maxR, life: 0.26, maxLife: 0.26, color });
+  }
+  function addSparks(x, y, z, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 0.6 + Math.random() * 1.7;
+      sparks.push({
+        x, y, z,
+        vx: Math.cos(a) * spd, vy: 0.4 + Math.random() * 1.3, vz: Math.sin(a) * spd,
+        life: 0.28 + Math.random() * 0.14, maxLife: 0.42, color
+      });
+    }
+  }
+
+  // --- Match / Serve Control ---
+  function startNewGame() {
+    rally = 0; maxRallyInMatch = 0; perfectCount = 0;
+    scoreMe = 0; scoreAi = 0; setsMeVal = 0; setsAiVal = 0;
+    server = 'me';
+    player.x = 0; player.targetX = 0; player.stamina = 100;
+    ai.x = 0;
+    menuOverlay.classList.add('hidden');
+    pauseOverlay.classList.add('hidden');
+    resultOverlay.classList.add('hidden');
+    prepareServe();
+    updateHUD();
+  }
+
+  function prepareServe() {
+    rally = 0;
+    ball.trail = [];
+    ball.bouncedOpponentHalf = false;
+    ball.bouncedMyHalf = false;
+    ball.isServeFirstBounce = false;
+    ball.spin = 0; ball.sideSpin = 0;
+    const eqBall = getEquippedItem('ball');
+    ball.color = eqBall ? eqBall.color : '#ffffff';
+    pendingServe = null;
+    if (server === 'me') {
+      state = 'serve_wait';
+      ball.x = Math.max(-0.48, Math.min(0.48, player.x));
+      ball.y = 0.22; ball.z = -1.44;
+      ball.vx = 0; ball.vy = 0; ball.vz = 0;
+      ball.lastHitter = 'me';
+    } else {
+      state = 'serve_wait';
+      aiServeTimer = 0.50;
+      ball.x = ai.x; ball.y = 0.24; ball.z = 1.44;
+      ball.vx = 0; ball.vy = 0; ball.vz = 0;
+      ball.lastHitter = 'ai';
+    }
+    updateHUD();
+  }
+
+  function startServeToss(who, aimX = 0, kind = 'drive', dirX = 0) {
+    state = 'serve_toss';
+    pendingServe = { who, aimX, kind, dirX, timer: 0.26 };
+    ball.trail = [];
+    if (who === 'me') {
+      player.tossTimer = 0.26;
+      ball.x = Math.max(-0.48, Math.min(0.48, player.x));
+      ball.z = -1.44; ball.y = 0.24;
+      ball.vx = 0; ball.vy = 2.15; ball.vz = 0;
+    } else {
+      ai.tossTimer = 0.26;
+      ball.x = ai.x; ball.z = 1.44; ball.y = 0.24;
+      ball.vx = 0; ball.vy = 2.15; ball.vz = 0;
+    }
+    updateHUD();
+  }
+
+  function launchServe(who, aimX = 0, kind = 'drive', dirX = 0) {
+    const d = DIFFS[diff];
+    state = 'playing';
+    ball.isServeFirstBounce = true;
+    const eqBall = getEquippedItem('ball');
+    const baseBallCol = eqBall ? eqBall.color : '#ffffff';
+
+    if (who === 'me') {
+      const targetX = Math.max(-0.62, Math.min(0.62, aimX));
+      let vz = 3.1 * (0.92 + d.speed * 0.1);
+      let spin = 0.8, sideSpin = 0, label = 'SERVE', color = baseBallCol;
+      if (kind === 'drive') {
+        vz = 3.65 * (0.92 + d.speed * 0.1); spin = 2.2; label = 'FAST SERVE!'; color = '#ffd426';
+      } else if (kind === 'sidespin') {
+        vz = 3.05 * (0.92 + d.speed * 0.1); spin = 1.0; sideSpin = dirX >= 0 ? -2.2 : 2.2; label = 'SIDESPIN SERVE!'; color = '#c084fc';
+      } else if (kind === 'chop') {
+        vz = 2.38 * (0.92 + d.speed * 0.1); spin = -2.0; label = 'SHORT BACKSPIN'; color = '#38bdf8';
+      }
+      const timeToNet = (0 - ball.z) / vz;
+      ball.vx = (targetX - ball.x) / (timeToNet * 1.9);
+      ball.vy = -1.35; ball.vz = vz; ball.spin = spin; ball.sideSpin = sideSpin;
+      ball.color = color; ball.lastHitter = 'me';
+      ball.bouncedMyHalf = false; ball.bouncedOpponentHalf = false;
+      player.swingTimer = 0.22; player.swingType = player.x >= -0.05 ? 'fore' : 'back';
+      sfxHit(kind === 'sidespin' ? 'drive' : kind);
+      addSparks(ball.x, ball.y, ball.z, color, 7);
+      addPopup(ball.x, 0.34, ball.z, label, color);
+      showShotBadge(label, color);
+    } else {
+      const targetX = (Math.random() * 2 - 1) * d.aiSpread * 0.72;
+      const vz = -(2.85 + d.speed * 0.45);
+      const flight = Math.abs((-0.85 - ball.z) / vz);
+      ball.vx = (targetX - ball.x) / flight;
+      ball.vy = -1.30; ball.vz = vz; ball.spin = 0.6;
+      ball.sideSpin = (Math.random() - 0.5) * 1.0 * d.speed;
+      ball.color = baseBallCol; ball.lastHitter = 'ai';
+      ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
+      ai.swingTimer = 0.22; ai.swingType = ai.x >= 0 ? 'fore' : 'back';
+      sfxHit('block');
+    }
+    updateHUD();
+  }
+
+  async function syncDuel(finished = false) {
+    if (!activeDuelCode) return;
+    try {
+      const r = await apiJson('api/duel/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: activeDuelCode, score: scoreMe, best_rally: maxRallyInMatch, finished })
+      });
+      if (!r || !r.ok) return;
+      const d = r.data;
+      if (d && d.duel) {
+        const isHost = d.duel.host_id === myProfile.user_id;
+        const oppName = isHost ? (d.duel.guest_name || '대기중') : d.duel.host_name;
+        const oppScore = isHost ? d.duel.guest_score : d.duel.host_score;
+        duelPill.textContent = `방 #${activeDuelCode} · ${oppName} ${oppScore}점`;
+      }
+    } catch (_) {}
+  }
+
+  function awardPoint(winner, reason) {
+    if (state !== 'playing') return;
+    state = 'point_pause';
+    pointPauseTimer = 0.80;
+    sfxPoint(winner === 'me');
+
+    if (rally > maxRallyInMatch) maxRallyInMatch = rally;
+    if (rally > getBest(diff)) setBest(diff, rally);
+
+    if (winner === 'me') {
+      scoreMe++;
+      addPopup(ball.x, 0.35, Math.max(-1.2, Math.min(1.2, ball.z)), reason || 'POINT!', '#34d399');
+    } else {
+      scoreAi++;
+      addPopup(ball.x, 0.35, Math.max(-1.2, Math.min(1.2, ball.z)), reason || 'MISS', '#ff4d5e');
+    }
+    if (activeDuelCode) syncDuel(false);
+
+    if (mode === 'rally') {
+      if (winner === 'ai') {
+        setTimeout(() => showGameOver(false), 600);
+        return;
+      }
+      updateHUD();
+      return;
+    }
+
+    const totalPts = scoreMe + scoreAi;
+    if (scoreMe >= 10 && scoreAi >= 10) {
+      server = totalPts % 2 === 0 ? 'me' : 'ai';
+    } else {
+      server = Math.floor(totalPts / 2) % 2 === 0 ? 'me' : 'ai';
+    }
+
+    const meWonSet = scoreMe >= 11 && scoreMe - scoreAi >= 2;
+    const aiWonSet = scoreAi >= 11 && scoreAi - scoreMe >= 2;
+    if (meWonSet) {
+      setsMeVal++; scoreMe = 0; scoreAi = 0;
+      if (setsMeVal >= 2) { updateHUD(); setTimeout(() => showGameOver(true), 650); return; }
+    } else if (aiWonSet) {
+      setsAiVal++; scoreMe = 0; scoreAi = 0;
+      if (setsAiVal >= 2) { updateHUD(); setTimeout(() => showGameOver(false), 650); return; }
+    }
+    updateHUD();
+  }
+
+  async function showGameOver(won) {
+    state = 'over';
+    const best = getBest(diff);
+    const isNewBest = maxRallyInMatch > 0 && maxRallyInMatch >= best;
+    document.getElementById('newBestTag').classList.toggle('hidden', !isNewBest);
+    if (mode === 'rally') {
+      document.getElementById('resultTitle').textContent = 'RALLY ENDED';
+      document.getElementById('resultSub').textContent = `${DIFFS[diff].label} 난이도 무한 랠리`;
+    } else {
+      document.getElementById('resultTitle').textContent = won ? 'VICTORY! 🏆' : 'DEFEAT';
+      document.getElementById('resultSub').textContent = `세트 스코어 ${setsMeVal} : ${setsAiVal}`;
+    }
+    document.getElementById('resMaxRally').textContent = maxRallyInMatch;
+    document.getElementById('resXp').textContent = '...';
+    document.getElementById('resCoins').textContent = '...';
+    refreshBestLabels();
+    resultOverlay.classList.remove('hidden');
+
+    if (activeDuelCode) syncDuel(true);
+
+    try {
+      const payload = {
+        won,
+        max_rally: maxRallyInMatch,
+        perfects: perfectCount,
+        diff,
+        is_ranked: Boolean(rankedOpponent),
+        opponent_id: rankedOpponent ? rankedOpponent.user_id : null
+      };
+      const res = await apiJson('api/match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      let result = null;
+      if (res && res.ok && res.data && res.data.player) {
+        usingLocalProfile = false;
+        result = res.data;
+      } else {
+        // No backend (static web): apply the same reward rules and save to localStorage.
+        usingLocalProfile = true;
+        result = localFinishMatch(payload);
+        setOnlineAvailability(false);
+      }
+      if (result.player) myProfile = result.player;
+      if (result.leaderboard) leaderboard = result.leaderboard;
+      if (result.reward) {
+        document.getElementById('resXp').textContent = `+${result.reward.xp}`;
+        document.getElementById('resCoins').textContent = `+${result.reward.coins}`;
+      }
+      renderHubData();
+    } catch (_) {
+      document.getElementById('resXp').textContent = '+0';
+      document.getElementById('resCoins').textContent = '+0';
+    }
+  }
+
+  // --- Player Shot Execution ---
+  function attemptPlayerHit(kind, dirX) {
+    if (state === 'serve_wait' && server === 'me') {
+      startServeToss('me', player.x + dirX * 0.48, kind, dirX);
+      return true;
+    }
+    if (state !== 'playing' || ball.lastHitter !== 'ai') return false;
+
+    const inZ = ball.z <= -0.68 && ball.z >= -1.78;
+    const distX = Math.abs(ball.x - player.x);
+    if (!inZ || distX > 0.36) {
+      player.swingBuffer = 0.12;
+      player.bufferedShot = { kind, dirX };
+      return false;
+    }
+
+    const eqRacket = getEquippedItem('racket');
+    const stat = (eqRacket && eqRacket.stat) ? eqRacket.stat : { power: 1, spin: 1, stam: 1 };
+
+    const idealZ = -1.18;
+    const zErr = Math.abs(ball.z - idealZ);
+    let timing = 'GOOD', timingColor = '#38bdf8', speedMul = 1.0;
+    if (zErr < 0.22 && distX < 0.24) {
+      timing = 'PERFECT!'; timingColor = '#ffd426'; speedMul = 1.15; perfectCount++;
+    } else if (zErr > 0.46) {
+      timing = 'LATE'; timingColor = '#fb923c'; speedMul = 0.88;
+    }
+
+    const isFore = ball.x >= player.x - 0.05;
+    const isHighBall = ball.y > 0.30;
+    let techName = kind.toUpperCase(), spinVal = 0.3, sideSpinVal = 0;
+    let baseZ = 3.05, baseVy = 1.24, landingZ = 0.85, shotColor = '#ffffff', stamCost = 0;
+
+    if (kind === 'drive') {
+      if (isHighBall && player.stamina >= 16) {
+        techName = 'SMASH!!'; baseZ = 4.35 * stat.power; baseVy = 0.72; spinVal = 1.4 * stat.spin;
+        landingZ = 1.08; shotColor = '#ff4d5e'; stamCost = 18;
+      } else if (isFore) {
+        techName = 'FH TOPSPIN'; baseZ = 3.65 * stat.power; baseVy = 1.12; spinVal = 3.3 * stat.spin;
+        sideSpinVal = (-0.95 + dirX * 0.4) * stat.spin; landingZ = 1.04; shotColor = '#ffd426'; stamCost = 12;
+      } else {
+        techName = 'BH CHIQUITA'; baseZ = 3.45 * stat.power; baseVy = 1.16; spinVal = 2.7 * stat.spin;
+        sideSpinVal = (1.25 + dirX * 0.4) * stat.spin; landingZ = 0.96; shotColor = '#c084fc'; stamCost = 11;
+      }
+      if (timing === 'PERFECT!' && ball.spin > 1.2) {
+        techName = 'COUNTER!'; stamCost = Math.round(stamCost * 0.5); speedMul *= 1.08;
+      }
+    } else if (kind === 'sidespin') {
+      techName = 'SIDESPIN'; baseZ = 3.25 * stat.power; baseVy = 1.22; spinVal = 1.5 * stat.spin;
+      sideSpinVal = (dirX >= 0 ? -2.4 : 2.4) * stat.spin; landingZ = 0.92; shotColor = '#c084fc'; stamCost = 9;
+    } else if (kind === 'chop') {
+      techName = 'CHOP'; baseZ = 2.60; baseVy = 1.66; spinVal = -2.4 * stat.spin;
+      sideSpinVal = dirX * 0.5; landingZ = 0.70; shotColor = '#38bdf8'; stamCost = 4;
+    } else {
+      techName = 'BLOCK'; baseZ = 3.05; baseVy = 1.24; spinVal = 0.35;
+      landingZ = 0.85; shotColor = '#ffffff'; stamCost = -10;
+    }
+
+    const staminaFactor = player.stamina > 15 ? 1.0 : 0.74;
+    player.stamina = Math.max(0, Math.min(100, player.stamina - stamCost));
+
+    const d = DIFFS[diff];
+    const rallyAccel = 1 + Math.min(0.45, rally * 0.025);
+    const vz = baseZ * d.speed * speedMul * staminaFactor * rallyAccel;
+    const aimTargetX = Math.max(-0.66, Math.min(0.66, player.x * 0.35 + dirX * 0.65));
+    const flightTime = (landingZ - ball.z) / vz;
+
+    ball.vx = (aimTargetX - ball.x) / Math.max(0.24, flightTime);
+    ball.vz = vz; ball.vy = baseVy; ball.spin = spinVal; ball.sideSpin = sideSpinVal;
+    ball.color = shotColor === '#ffffff' ? (getEquippedItem('ball')?.color || '#ffffff') : shotColor;
+    ball.lastHitter = 'me';
+    ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
+
+    player.swingTimer = 0.22;
+    player.swingType = isFore ? 'fore' : 'back';
+    player.shotKind = kind;
+    player.swingBuffer = 0;
+
+    rally++;
+    bumpRallyUI();
+    shake = techName === 'SMASH!!' ? 6 : kind === 'drive' ? 4 : 1.5;
+    sfxHit(kind === 'sidespin' ? 'drive' : kind);
+    addRing(ball.x, ball.y, ball.z, shotColor === '#ffffff' ? timingColor : shotColor, techName === 'SMASH!!' ? 0.34 : 0.22);
+    addSparks(ball.x, ball.y, ball.z, shotColor === '#ffffff' ? timingColor : shotColor, kind === 'drive' ? 12 : 6);
+    addPopup(ball.x, ball.y + 0.22, ball.z, `${techName} · ${timing}`, shotColor === '#ffffff' ? timingColor : shotColor);
+    showShotBadge(`${techName} · ${timing}`, shotColor === '#ffffff' ? timingColor : shotColor);
+    updateHUD();
+    return true;
+  }
+
+  function executeAiHit() {
+    const d = DIFFS[diff];
+    const rallyAccel = 1 + Math.min(0.45, rally * 0.025);
+    const missRoll = Math.random();
+    const driveRate = rankedOpponent ? rankedOpponent.bot_drive : d.aiDrive;
+    const isDrive = Math.random() < driveRate;
+    const kind = isDrive ? 'drive' : (Math.random() < 0.35 ? 'chop' : 'block');
+
+    const awaySign = player.x >= 0 ? -1 : 1;
+    const useAntiPos = Math.random() < (diff === 'impossible' ? 0.78 : diff === 'hard' ? 0.60 : 0.35);
+    let targetX = useAntiPos
+      ? awaySign * (0.35 + Math.random() * 0.36) * d.aiSpread
+      : (Math.random() * 2 - 1) * d.aiSpread * 0.78;
+    let landingZ = isDrive ? -1.02 : (Math.random() < 0.25 ? -0.55 : -0.84);
+    if (missRoll < d.aiErr) targetX = (Math.random() > 0.5 ? 1 : -1) * (TW + 0.18);
+
+    const baseZ = isDrive ? -3.85 : kind === 'chop' ? -2.70 : -3.25;
+    const vz = baseZ * d.speed * rallyAccel;
+    const flightTime = Math.abs((landingZ - ball.z) / vz);
+
+    ball.vx = (targetX - ball.x) / Math.max(0.20, flightTime);
+    ball.vz = vz; ball.vy = isDrive ? 0.96 : kind === 'chop' ? 1.54 : 1.20;
+    ball.spin = isDrive ? 2.8 : kind === 'chop' ? -2.0 : 0.5;
+    ball.sideSpin = isDrive ? (Math.random() - 0.5) * 2.6 * d.speed : (Math.random() - 0.5) * 1.1;
+    ball.color = isDrive ? '#ff4d5e' : (getEquippedItem('ball')?.color || '#ffffff');
+    ball.lastHitter = 'ai';
+    ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
+
+    ai.swingTimer = 0.22;
+    ai.swingType = ball.x >= ai.x ? 'fore' : 'back';
+    sfxHit(kind);
+    addSparks(ball.x, ball.y, ball.z, '#ff9aa2', 6);
+  }
+
+  // --- Physics Step ---
+  function updatePhysics(dt) {
+    if (shotBadgeTimer > 0) {
+      shotBadgeTimer -= dt;
+      if (shotBadgeTimer <= 0) shotBadge.classList.remove('show');
+    }
+    if (shake > 0) shake = Math.max(0, shake - dt * 24);
+
+    if (activeDuelCode && (state === 'playing' || state === 'serve_wait')) {
+      duelSyncTimer += dt;
+      if (duelSyncTimer > 2.5) { duelSyncTimer = 0; syncDuel(false); }
+    }
+
+    const eqRacket = getEquippedItem('racket');
+    const stamMult = (eqRacket && eqRacket.stat) ? eqRacket.stat.stam : 1.0;
+    if (state === 'playing' || state === 'serve_wait') {
+      player.stamina = Math.min(100, player.stamina + dt * 9.5 * stamMult);
+    }
+
+    player.prevX = player.x;
+    player.x += (player.targetX - player.x) * Math.min(1, dt * 16);
+    player.x = Math.max(-1.05, Math.min(1.05, player.x));
+    player.vx = (player.x - player.prevX) / Math.max(0.001, dt);
+
+    if (player.swingTimer > 0) player.swingTimer = Math.max(0, player.swingTimer - dt);
+    if (ai.swingTimer > 0) ai.swingTimer = Math.max(0, ai.swingTimer - dt);
+    if (player.tossTimer > 0) player.tossTimer = Math.max(0, player.tossTimer - dt);
+    if (ai.tossTimer > 0) ai.tossTimer = Math.max(0, ai.tossTimer - dt);
+
+    if (state === 'serve_wait') {
+      if (server === 'me') {
+        ball.x = Math.max(-0.48, Math.min(0.48, player.x));
+        ball.y = 0.22 + Math.sin(performance.now() * 0.006) * 0.025;
+      } else {
+        aiServeTimer -= dt;
+        if (aiServeTimer <= 0) startServeToss('ai');
+      }
+      return;
+    }
+
+    if (state === 'serve_toss' && pendingServe) {
+      ball.vy += -6.4 * dt;
+      ball.y += ball.vy * dt;
+      pendingServe.timer -= dt;
+      if (pendingServe.timer <= 0) {
+        const s = pendingServe; pendingServe = null;
+        launchServe(s.who, s.aimX, s.kind, s.dirX);
+      }
+      return;
+    }
+
+    if (state === 'point_pause') {
+      pointPauseTimer -= dt;
+      if (pointPauseTimer <= 0) prepareServe();
+      return;
+    }
+    if (state !== 'playing') return;
+
+    if (player.swingBuffer > 0) {
+      player.swingBuffer -= dt;
+      if (player.bufferedShot && attemptPlayerHit(player.bufferedShot.kind, player.bufferedShot.dirX)) {
+        player.bufferedShot = null;
+      }
+    }
+
+    const d = DIFFS[diff];
+    ai.prevX = ai.x;
+    const aiTargetX = ball.vz > 0 ? Math.max(-0.92, Math.min(0.92, ball.x)) : 0;
+    const dxAi = aiTargetX - ai.x;
+    const maxStep = d.aiSpeed * dt;
+    ai.x += Math.abs(dxAi) > maxStep ? Math.sign(dxAi) * maxStep : dxAi;
+    ai.vx = (ai.x - ai.prevX) / Math.max(0.001, dt);
+
+    const grav = -5.8 - ball.spin * 0.95;
+    ball.vy += grav * dt;
+    ball.vx += ball.sideSpin * 1.15 * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+    ball.z += ball.vz * dt;
+
+    ball.trail.push({ x: ball.x, y: ball.y, z: ball.z });
+    if (ball.trail.length > 8) ball.trail.shift();
+
+    if (Math.abs(ball.z) < 0.05 && ball.y < NET_H && ball.y > 0 && Math.abs(ball.x) <= TW + 0.04) {
+      ball.vz *= -0.25; ball.vy = 0.4;
+      sfxBounce();
+      awardPoint(ball.lastHitter === 'me' ? 'ai' : 'me', 'NET');
+      return;
+    }
+
+    if (ball.y <= 0.025 && ball.vy < 0) {
+      if (Math.abs(ball.x) <= TW && Math.abs(ball.z) <= TL) {
+        ball.y = 0.025;
+        if (ball.isServeFirstBounce) {
+          ball.vy = 1.65; ball.isServeFirstBounce = false;
+        } else {
+          ball.vy = Math.abs(ball.vy) * 0.84;
+        }
+        ball.vz *= ball.spin > 0 ? 1.05 : 0.93;
+        ball.vx += ball.sideSpin * 0.28;
+        sfxBounce();
+        addRing(ball.x, 0.015, ball.z, 'rgba(255,255,255,0.85)', 0.16);
+        addSparks(ball.x, 0.03, ball.z, 'rgba(255,255,255,0.75)', 3);
+
+        if (ball.z > 0 && ball.lastHitter === 'me') ball.bouncedOpponentHalf = true;
+        if (ball.z <= 0 && ball.lastHitter === 'ai') ball.bouncedMyHalf = true;
+      } else if (ball.y < -0.55) {
+        const hitter = ball.lastHitter;
+        const bounced = hitter === 'me' ? ball.bouncedOpponentHalf : ball.bouncedMyHalf;
+        awardPoint(bounced ? hitter : (hitter === 'me' ? 'ai' : 'me'), bounced ? 'ACE!' : 'OUT');
+        return;
+      }
+    }
+
+    if (ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 1.15 && ball.z <= 1.68) {
+      if (ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.56) executeAiHit();
+    }
+
+    if (ball.z > 2.25) awardPoint(ball.bouncedOpponentHalf ? 'me' : 'ai', ball.bouncedOpponentHalf ? 'WINNER!' : 'OUT');
+    else if (ball.z < -2.25) awardPoint(ball.bouncedMyHalf ? 'ai' : 'me', ball.bouncedMyHalf ? 'MISS' : 'OUT');
+  }
+
+  // --- Rendering ---
+  function drawCourt() {
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+
+    const eqTable = getEquippedItem('table') || { top: '#114bc4', bot: '#2979ff', side: '#082463' };
+
+    // Table floor shadow
+    const sTL = project(-TW, -0.75, TL), sTR = project(TW, -0.75, TL);
+    const sBR = project(TW, -0.75, -TL), sBL = project(-TW, -0.75, -TL);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
+    ctx.beginPath();
+    ctx.moveTo(sTL.x, sTL.y); ctx.lineTo(sTR.x, sTR.y);
+    ctx.lineTo(sBR.x, sBR.y); ctx.lineTo(sBL.x, sBL.y);
+    ctx.closePath(); ctx.fill();
+
+    // Legs
+    ctx.strokeStyle = '#141828';
+    ctx.lineWidth = 5;
+    for (const [lx, lz] of [[-TW * 0.82, TL * 0.78], [TW * 0.82, TL * 0.78], [-TW * 0.82, -TL * 0.78], [TW * 0.82, -TL * 0.78]]) {
+      const top = project(lx, -0.05, lz), bot = project(lx, -0.75, lz);
+      ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(bot.x, bot.y); ctx.stroke();
+    }
+
+    const tTL = project(-TW, 0, TL), tTR = project(TW, 0, TL);
+    const tBL = project(-TW, 0, -TL), tBR = project(TW, 0, -TL);
+    const tBLd = project(-TW, -0.07, -TL), tBRd = project(TW, -0.07, -TL);
+    const tTLd = project(-TW, -0.07, TL), tTRd = project(TW, -0.07, TL);
+
+    ctx.fillStyle = eqTable.side;
+    ctx.beginPath();
+    ctx.moveTo(tTR.x, tTR.y); ctx.lineTo(tBR.x, tBR.y);
+    ctx.lineTo(tBRd.x, tBRd.y); ctx.lineTo(tTRd.x, tTRd.y);
+    ctx.closePath(); ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(tTL.x, tTL.y); ctx.lineTo(tBL.x, tBL.y);
+    ctx.lineTo(tBLd.x, tBLd.y); ctx.lineTo(tTLd.x, tTLd.y);
+    ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = eqTable.side;
+    ctx.beginPath();
+    ctx.moveTo(tBL.x, tBL.y); ctx.lineTo(tBR.x, tBR.y);
+    ctx.lineTo(tBRd.x, tBRd.y); ctx.lineTo(tBLd.x, tBLd.y);
+    ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = eqTable.bot;
+    ctx.beginPath();
+    ctx.moveTo(tTL.x, tTL.y); ctx.lineTo(tTR.x, tTR.y);
+    ctx.lineTo(tBR.x, tBR.y); ctx.lineTo(tBL.x, tBL.y);
+    ctx.closePath(); ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const cTop = project(0, 0, TL), cBot = project(0, 0, -TL);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cTop.x, cTop.y); ctx.lineTo(cBot.x, cBot.y); ctx.stroke();
+
+    drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626');
+
+    const nL0 = project(-TW - 0.08, 0, 0), nR0 = project(TW + 0.08, 0, 0);
+    const nL1 = project(-TW - 0.08, NET_H, 0), nR1 = project(TW + 0.08, NET_H, 0);
+    ctx.fillStyle = 'rgba(220, 235, 255, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(nL0.x, nL0.y); ctx.lineTo(nR0.x, nR0.y);
+    ctx.lineTo(nR1.x, nR1.y); ctx.lineTo(nL1.x, nL1.y);
+    ctx.closePath(); ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(nL1.x, nL1.y); ctx.lineTo(nR1.x, nR1.y); ctx.stroke();
+
+    for (const rg of rings) {
+      const p = project(rg.x, rg.y, rg.z);
+      const frac = 1 - rg.life / rg.maxLife;
+      const rad = Math.max(4, p.s * (rg.r + (rg.maxR - rg.r) * frac));
+      ctx.globalAlpha = Math.max(0, rg.life / rg.maxLife);
+      ctx.strokeStyle = rg.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rad, rad * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    const shY = Math.abs(ball.x) <= TW && Math.abs(ball.z) <= TL ? 0 : -0.75;
+    const bSh = project(ball.x, shY, ball.z);
+    const shR = Math.max(2, bSh.s * 0.025 * Math.max(0.45, 1 - ball.y * 0.6));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(bSh.x, bSh.y, shR * 1.25, shR * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let i = 0; i < ball.trail.length; i++) {
+      const tp = project(ball.trail[i].x, ball.trail[i].y, ball.trail[i].z);
+      const frac = (i + 1) / ball.trail.length;
+      ctx.globalAlpha = frac * 0.35;
+      ctx.fillStyle = ball.color;
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y, Math.max(1.5, tp.s * 0.022 * frac), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const bp = project(ball.x, ball.y, ball.z);
+    const br = Math.max(3.5, bp.s * 0.028);
+    ctx.fillStyle = ball.color;
+    ctx.beginPath(); ctx.arc(bp.x, bp.y, br, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1; ctx.stroke();
+
+    const eqRacket = getEquippedItem('racket');
+    drawCharacter(player.x, player.z, true, player.swingTimer, player.swingType, player.tossTimer, player.vx, player.shotKind, eqRacket ? eqRacket.color : '#ef4444');
+
+    for (const sp of sparks) {
+      const p = project(sp.x, sp.y, sp.z);
+      ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+      ctx.fillStyle = sp.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const pop of popups) {
+      const p = project(pop.x, pop.y, pop.z);
+      ctx.globalAlpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+      ctx.font = '800 17px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000'; ctx.fillText(pop.text, p.x + 1, p.y + 1);
+      ctx.fillStyle = pop.color; ctx.fillText(pop.text, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawCharacter(x, z, isPlayer, swingTimer, swingType, tossTimer = 0, vx = 0, shotKind = 'drive', racketColor = '#ef4444') {
+    const lean = Math.max(-0.14, Math.min(0.14, vx * 0.035));
+    const idleBob = (swingTimer <= 0 && tossTimer <= 0) ? Math.sin(performance.now() * 0.008 + (isPlayer ? 0 : 2)) * 0.015 : 0;
+    const base = project(x, -0.75, z);
+    const hip = project(x + lean * 0.35, -0.15 + idleBob, z);
+    const shoulder = project(x + lean, 0.32 + idleBob, z);
+    const head = project(x + lean * 1.15, 0.56 + idleBob, z);
+    const sc = base.s;
+
+    ctx.save();
+    if (isPlayer) ctx.globalAlpha = 0.88;
+
+    const legSpread = sc * (0.22 + Math.min(0.08, Math.abs(vx) * 0.015));
+    const kneeDip = Math.min(8, Math.abs(vx) * 1.6);
+    ctx.strokeStyle = isPlayer ? '#e2e8f0' : '#cbd5e1';
+    ctx.lineWidth = Math.max(2.5, sc * 0.032);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hip.x, hip.y);
+    ctx.lineTo(hip.x - legSpread * 0.72, (hip.y + base.y) * 0.52 + kneeDip);
+    ctx.lineTo(base.x - legSpread, base.y);
+    ctx.moveTo(hip.x, hip.y);
+    ctx.lineTo(hip.x + legSpread * 0.72, (hip.y + base.y) * 0.52 + kneeDip);
+    ctx.lineTo(base.x + legSpread, base.y);
+    ctx.stroke();
+
+    ctx.fillStyle = isPlayer ? '#141625' : '#1e293b';
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.5;
+    const tw = sc * 0.14;
+    ctx.fillRect(shoulder.x - tw, shoulder.y, tw * 2, Math.max(10, hip.y - shoulder.y));
+    ctx.strokeRect(shoulder.x - tw, shoulder.y, tw * 2, Math.max(10, hip.y - shoulder.y));
+
+    const hr = Math.max(5, sc * 0.085);
+    ctx.fillStyle = isPlayer ? '#181826' : '#f1d2b6';
+    ctx.beginPath(); ctx.arc(head.x, head.y, hr, 0, Math.PI * 2); ctx.fill();
+    if (!isPlayer) {
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(head.x, head.y - hr * 0.25, hr * 0.95, Math.PI, 0); ctx.fill();
+    }
+
+    const side = swingType === 'fore' ? 1 : -1;
+    if (tossTimer > 0) {
+      const tossLift = Math.sin((tossTimer / 0.26) * Math.PI);
+      const tHandX = shoulder.x - side * sc * 0.16;
+      const tHandY = shoulder.y - sc * (0.04 + tossLift * 0.20);
+      ctx.strokeStyle = isPlayer ? '#e2e8f0' : '#f1d2b6';
+      ctx.lineWidth = Math.max(2, sc * 0.022);
+      ctx.beginPath(); ctx.moveTo(shoulder.x - side * tw * 0.7, shoulder.y + 4); ctx.lineTo(tHandX, tHandY); ctx.stroke();
+    }
+
+    const progress = swingTimer > 0 ? 1 - (swingTimer / 0.22) : 0;
+    const swingFrac = swingTimer > 0 ? Math.sin(progress * Math.PI) : 0;
+    const followThrough = swingTimer > 0 ? (progress - 0.35) * 0.28 : 0;
+    const backswing = tossTimer > 0 ? Math.sin((tossTimer / 0.26) * Math.PI) * 0.12 : 0;
+    const handX = shoulder.x + side * sc * (0.20 - followThrough + backswing);
+    const handY = shoulder.y + sc * (0.04 - swingFrac * 0.20 + backswing * 0.5);
+
+    ctx.strokeStyle = isPlayer ? '#e2e8f0' : '#f1d2b6';
+    ctx.lineWidth = Math.max(2, sc * 0.025);
+    ctx.beginPath(); ctx.moveTo(shoulder.x + side * tw * 0.7, shoulder.y + 4); ctx.lineTo(handX, handY); ctx.stroke();
+
+    if (swingTimer > 0) {
+      ctx.globalAlpha = (swingTimer / 0.22) * 0.75;
+      ctx.strokeStyle = shotKind === 'chop' ? '#38bdf8' : shotKind === 'sidespin' ? '#c084fc' : '#ffd426';
+      ctx.lineWidth = Math.max(2.5, sc * 0.028);
+      ctx.beginPath();
+      const arcR = sc * 0.24;
+      if (side > 0) ctx.arc(shoulder.x, shoulder.y, arcR, -0.4, 0.9, false);
+      else ctx.arc(shoulder.x, shoulder.y, arcR, Math.PI - 0.9, Math.PI + 0.4, false);
+      ctx.stroke();
+      ctx.globalAlpha = isPlayer ? 0.88 : 1;
+    }
+
+    ctx.fillStyle = racketColor;
+    ctx.beginPath();
+    ctx.ellipse(handX + side * 4, handY - 5, Math.max(4, sc * 0.055), Math.max(5, sc * 0.072), swingFrac * 0.65 * side, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2; ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // --- Loop ---
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.035, (now - lastTime) / 1000);
+    lastTime = now;
+    updatePhysics(dt);
+
+    for (let i = popups.length - 1; i >= 0; i--) {
+      popups[i].y += dt * 0.55; popups[i].life -= dt;
+      if (popups[i].life <= 0) popups.splice(i, 1);
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      sparks[i].x += sparks[i].vx * dt; sparks[i].y += sparks[i].vy * dt; sparks[i].z += sparks[i].vz * dt;
+      sparks[i].vy -= 4.2 * dt; sparks[i].life -= dt;
+      if (sparks[i].life <= 0) sparks.splice(i, 1);
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      rings[i].life -= dt;
+      if (rings[i].life <= 0) rings.splice(i, 1);
+    }
+
+    drawCourt();
+    requestAnimationFrame(loop);
+  }
+
+  // --- Controls ---
+  let pointerActive = false, startX = 0, startY = 0, startTime = 0, lastMoveX = 0, swipedThisTouch = false;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    initAudio();
+    if (state !== 'playing' && state !== 'serve_wait') return;
+    pointerActive = true;
+    startX = e.clientX; startY = e.clientY; lastMoveX = e.clientX;
+    startTime = performance.now(); swipedThisTouch = false;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointerActive) return;
+    const dxMove = e.clientX - lastMoveX; lastMoveX = e.clientX;
+    player.targetX = Math.max(-1.05, Math.min(1.05, player.targetX + (dxMove / W) * 2.45));
+    const totalDy = e.clientY - startY, totalDx = e.clientX - startX;
+    if (!swipedThisTouch && (Math.abs(totalDy) > 24 || Math.abs(totalDx) > 34)) {
+      swipedThisTouch = true;
+      let kind = 'drive';
+      if (totalDy < -18) kind = 'drive';
+      else if (totalDy > 18 && Math.abs(totalDx) > 22) kind = 'sidespin';
+      else if (totalDy > 18) kind = 'chop';
+      else kind = 'sidespin';
+      const dirX = Math.max(-1, Math.min(1, totalDx / (W * 0.24)));
+      attemptPlayerHit(kind, dirX);
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!pointerActive) return;
+    pointerActive = false;
+    const dtTouch = performance.now() - startTime;
+    const totalDy = e.clientY - startY, totalDx = e.clientX - startX;
+    if (!swipedThisTouch && dtTouch < 260 && Math.hypot(totalDx, totalDy) < 22) {
+      attemptPlayerHit('block', 0);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    initAudio();
+    if (e.key === 'ArrowLeft' || e.key === 'a') player.targetX -= 0.22;
+    if (e.key === 'ArrowRight' || e.key === 'd') player.targetX += 0.22;
+    if (e.key === 'ArrowUp' || e.key === 'w') attemptPlayerHit('drive', 0);
+    if (e.key === 'ArrowDown' || e.key === 's') attemptPlayerHit('chop', 0);
+    if (e.key === ' ') attemptPlayerHit('block', 0);
+  });
+
+  skillBtns.forEach(btn => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      initAudio();
+      const kind = btn.dataset.skill;
+      const dirX = player.x > 0.15 ? -0.55 : player.x < -0.15 ? 0.55 : (Math.random() > 0.5 ? 0.35 : -0.35);
+      attemptPlayerHit(kind, dirX);
+    });
+  });
+
+  // --- Hub Events ---
+  document.querySelectorAll('.hub-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.hub-tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab.dataset.tab));
+    });
+  });
+
+  document.getElementById('btnEditNick').addEventListener('click', () => {
+    const box = document.getElementById('nickEditBox');
+    box.classList.toggle('hidden');
+    document.getElementById('nickInput').value = myProfile.nickname;
+  });
+
+  document.getElementById('btnSaveNick').addEventListener('click', async () => {
+    const nick = document.getElementById('nickInput').value.trim();
+    if (!nick) return;
+    const res = await apiJson('api/nickname', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: nick })
+    });
+    if (res) {
+      if (res.ok && res.data && res.data.player) {
+        myProfile = res.data.player;
+        if (res.data.leaderboard) leaderboard = res.data.leaderboard;
+      } else {
+        return; // backend rejected the nickname; keep the editor open
+      }
+    } else {
+      // No backend (static web): save the nickname in localStorage immediately.
+      const localNick = nick.slice(0, 14);
+      myProfile = { ...cloneProfile(myProfile), nickname: localNick, tier: getTier(myProfile.xp || 0) };
+      myProfile.user_id = myProfile.user_id || LOCAL_USER_ID;
+      usingLocalProfile = true;
+      writeLocalProfile(myProfile);
+      leaderboard = buildLocalLeaderboard();
+    }
+    document.getElementById('nickEditBox').classList.add('hidden');
+    renderHubData();
+  });
+
+  let pollInterval = null;
+  function stopMatchmakingPoll() {
+    if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+  }
+
+  function startMatchedDuel(duel) {
+    stopMatchmakingPoll();
+    activeDuelCode = duel.code;
+    const isHost = duel.host_id === myProfile.user_id;
+    const oppName = isHost ? (duel.guest_name || '상대') : duel.host_name;
+    rankedOpponent = {
+      user_id: isHost ? duel.guest_id : duel.host_id,
+      nickname: oppName,
+      bot_diff: 'hard',
+      bot_drive: 0.7
+    };
+    document.getElementById('matchmakingBox').classList.add('hidden');
+    document.getElementById('btnFindMatch').classList.remove('hidden');
+    mode = 'match';
+    diff = 'hard';
+    startNewGame();
+  }
+
+  document.getElementById('btnFindMatch').addEventListener('click', async () => {
+    initAudio();
+    const res = await apiJson('api/duel/matchmake', { method: 'POST' });
+    if (!res || !res.ok || !res.data || !res.data.duel) return;
+    const d = res.data;
+    if (d.matched || d.duel.status === 'active') {
+      startMatchedDuel(d.duel);
+      return;
+    }
+    activeDuelCode = d.duel.code;
+    document.getElementById('btnFindMatch').classList.add('hidden');
+    document.getElementById('matchmakingBox').classList.remove('hidden');
+    document.getElementById('matchStatusText').textContent = `상대 유저를 찾는 중... (방 #${d.duel.code})`;
+
+    stopMatchmakingPoll();
+    pollInterval = setInterval(async () => {
+      try {
+        const pr = await apiJson('api/duel/poll?code=' + encodeURIComponent(activeDuelCode));
+        if (!pr || !pr.ok || !pr.data) return;
+        const pd = pr.data;
+        if (pd.duel && pd.duel.status === 'active') {
+          document.getElementById('matchStatusText').textContent = '매칭 완료! 곧 시작합니다...';
+          setTimeout(() => startMatchedDuel(pd.duel), 400);
+        }
+      } catch (_) {}
+    }, 1500);
+  });
+
+  document.getElementById('btnCancelMatch').addEventListener('click', async () => {
+    stopMatchmakingPoll();
+    if (activeDuelCode) {
+      await apiJson('api/duel/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: activeDuelCode })
+      });
+      activeDuelCode = null;
+    }
+    document.getElementById('matchmakingBox').classList.add('hidden');
+    document.getElementById('btnFindMatch').classList.remove('hidden');
+  });
+
+  document.getElementById('btnJoinDuel').addEventListener('click', async () => {
+    const code = document.getElementById('duelCodeInput').value.trim();
+    if (!code) return;
+    const res = await apiJson('api/duel/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    });
+    if (res && res.ok && res.data && res.data.duel) {
+      startMatchedDuel(res.data.duel);
+    }
+  });
+
+  document.getElementById('modeGrid').addEventListener('click', (e) => {
+    const btn = e.target.closest('.choice-btn');
+    if (!btn) return;
+    mode = btn.dataset.mode;
+    localStorage.setItem('rally_mode', mode);
+    document.querySelectorAll('#modeGrid .choice-btn').forEach(b => b.classList.toggle('selected', b === btn));
+  });
+
+  document.getElementById('diffGrid').addEventListener('click', (e) => {
+    const btn = e.target.closest('.choice-btn');
+    if (!btn) return;
+    diff = btn.dataset.diff;
+    localStorage.setItem('rally_diff', diff);
+    document.querySelectorAll('#diffGrid .choice-btn').forEach(b => b.classList.toggle('selected', b === btn));
+  });
+
+  document.getElementById('btnStart').addEventListener('click', () => {
+    initAudio();
+    rankedOpponent = null;
+    activeDuelCode = null;
+    startNewGame();
+  });
+
+  document.getElementById('btnSound').addEventListener('click', () => {
+    soundOn = !soundOn;
+    localStorage.setItem('rally_sound', soundOn ? 'on' : 'off');
+    document.getElementById('btnSound').innerHTML = `${soundOn ? '🔊' : '🔇'}<span>Sound</span>`;
+    if (soundOn) initAudio();
+  });
+
+  let prevStateBeforePause = 'playing';
+  document.getElementById('btnPause').addEventListener('click', () => {
+    if (state === 'playing' || state === 'serve_wait') {
+      prevStateBeforePause = state;
+      state = 'paused';
+      pauseOverlay.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('btnResume').addEventListener('click', () => {
+    pauseOverlay.classList.add('hidden');
+    state = prevStateBeforePause;
+  });
+
+  document.getElementById('btnRestart').addEventListener('click', startNewGame);
+  document.getElementById('btnOpenMenu').addEventListener('click', () => {
+    pauseOverlay.classList.add('hidden');
+    state = 'menu';
+    refreshBestLabels();
+    fetchMe();
+    menuOverlay.classList.remove('hidden');
+  });
+
+  document.getElementById('btnMenu').addEventListener('click', () => {
+    state = 'menu';
+    refreshBestLabels();
+    fetchMe();
+    menuOverlay.classList.remove('hidden');
+  });
+
+  document.getElementById('btnPlayAgain').addEventListener('click', startNewGame);
+  document.getElementById('btnResultMenu').addEventListener('click', () => {
+    resultOverlay.classList.add('hidden');
+    state = 'menu';
+    refreshBestLabels();
+    fetchMe();
+    menuOverlay.classList.remove('hidden');
+  });
+
+  document.querySelectorAll('#modeGrid .choice-btn').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+  document.querySelectorAll('#diffGrid .choice-btn').forEach(b => b.classList.toggle('selected', b.dataset.diff === diff));
+  document.getElementById('btnSound').innerHTML = `${soundOn ? '🔊' : '🔇'}<span>Sound</span>`;
+  refreshBestLabels();
+  renderHubData();
+  fetchMe();
+  updateHUD();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
