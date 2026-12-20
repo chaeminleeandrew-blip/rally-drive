@@ -1661,26 +1661,26 @@ canvas#court {
     bgCtx.fillStyle = flGrad;
     bgCtx.fillRect(0, horizonY, W, H - horizonY);
 
-    // --- Back fence advertising A-boards (stadium board style, set far behind the AI) ---
+    // --- Back fence advertising A-boards (placed clear of AI head and RALLY banner) ---
     const boards = [
       {
-        x0: -2.35, x1: -0.35,
+        x0: -2.65, x1: -0.95, z: 2.75,
         bg: '#f8f3e8', bg2: '#e3d8c2', stripe: '#ff8a3d', border: 'rgba(28, 16, 58, 0.92)',
         line1: 'HEARTHPAWS.GITHUB.IO', line2: '🐾 PET GEAR',
         c1: '#241536', c2: '#c2410c'
       },
       {
-        x0: 0.35, x1: 2.35,
+        x0: 1.05, x1: 2.75, z: 2.75,
         bg: '#1b1438', bg2: '#0d0922', stripe: '#ffd426', border: 'rgba(255, 212, 38, 0.9)',
         line1: 'AD SPACE · ₩5,000/WK', line2: 'DM @hearth_paws',
         c1: '#ffd426', c2: '#eef1ff'
       }
     ];
     for (const bd of boards) {
-      const b1 = project(bd.x0, 0.45, 3.35);
-      const b2 = project(bd.x1, 0.45, 3.35);
-      const b3 = project(bd.x1, -0.65, 3.35);
-      const b4 = project(bd.x0, -0.65, 3.35);
+      const b1 = project(bd.x0, 0.25, bd.z);
+      const b2 = project(bd.x1, 0.25, bd.z);
+      const b3 = project(bd.x1, -0.75, bd.z);
+      const b4 = project(bd.x0, -0.75, bd.z);
       const xL = Math.min(b1.x, b2.x, b3.x, b4.x), xR = Math.max(b1.x, b2.x, b3.x, b4.x);
       const yT = Math.min(b1.y, b2.y, b3.y, b4.y), yB = Math.max(b1.y, b2.y, b3.y, b4.y);
       const bw = xR - xL, bh = yB - yT;
@@ -1697,12 +1697,18 @@ canvas#court {
       bgCtx.closePath();
       bgCtx.fill(); bgCtx.stroke();
 
-      // A-board accent frame (top / bottom strips)
+      // A-board accent strips aligned along top/bottom edges
+      bgCtx.save();
+      bgCtx.beginPath();
+      bgCtx.moveTo(b1.x, b1.y); bgCtx.lineTo(b2.x, b2.y);
+      bgCtx.lineTo(b3.x, b3.y); bgCtx.lineTo(b4.x, b4.y);
+      bgCtx.closePath();
+      bgCtx.clip();
       bgCtx.fillStyle = bd.stripe;
-      bgCtx.fillRect(xL + 2, yT + 1.5, Math.max(0, bw - 4), Math.max(2, bh * 0.06));
+      bgCtx.fillRect(xL, yT, bw, Math.max(3, bh * 0.08));
       bgCtx.globalAlpha = 0.85;
-      bgCtx.fillRect(xL + 2, yB - Math.max(2.5, bh * 0.075), Math.max(0, bw - 4), Math.max(2, bh * 0.05));
-      bgCtx.globalAlpha = 1;
+      bgCtx.fillRect(xL, yB - Math.max(3, bh * 0.08), bw, Math.max(3, bh * 0.08));
+      bgCtx.restore();
 
       const maxW = bw * 0.9;
       const f1 = Math.max(8, Math.min(15, bh * 0.20));
@@ -2783,7 +2789,7 @@ canvas#court {
   function drawCharacter(x, z, isPlayer, swingTimer, swingType, tossTimer = 0, vx = 0, shotKind = 'drive', racketColor = '#ef4444', vz = 0) {
     const now = performance.now();
     const base = project(x, -0.75, z);
-    const sc = base.s * (isPlayer ? 1.12 : 1.38);
+    const sc = base.s * (isPlayer ? 1.12 : 1.72);
     const bx = base.x, by = base.y;
 
     // --- Pose ---
