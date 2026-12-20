@@ -80,6 +80,18 @@ html, body {
   }
 }
 
+@media (min-width: 900px) {
+  .app {
+    max-width: 960px;
+    height: min(94dvh, 840px);
+  }
+  .skill-bar {
+    max-width: 680px;
+    margin: 0 auto;
+    width: 100%;
+  }
+}
+
 canvas#court {
   position: absolute;
   inset: 0;
@@ -850,13 +862,13 @@ canvas#court {
       <div class="shot-badge" id="shotBadge">FH TOPSPIN</div>
     </div>
 
-    <div class="controls-guide">화면 드래그로 이동 · 아래 스킬 버튼(또는 스와이프)으로 기술 발동</div>
+    <div class="controls-guide" id="controlsGuide">드래그 / A·D·←·→ 이동 · W(톱스핀) Q/E(횡회전) S(커트) Space(블록)</div>
 
     <div class="skill-bar">
-      <button class="skill-btn topspin" data-skill="drive">🔥 톱스핀<small>고속서브 / 스매시</small></button>
-      <button class="skill-btn curve" data-skill="sidespin">⚡ 횡회전<small>커브 / 치키타</small></button>
-      <button class="skill-btn chop" data-skill="chop">❄️ 커트<small>짧은서브 / 수비</small></button>
-      <button class="skill-btn block" data-skill="block">🛡️ 블록<small>스태미나 +10</small></button>
+      <button class="skill-btn topspin" data-skill="drive">🔥 톱스핀<small>W / ↑ · 스매시</small></button>
+      <button class="skill-btn curve" data-skill="sidespin">⚡ 횡회전<small>Q / E · 치키타</small></button>
+      <button class="skill-btn chop" data-skill="chop">❄️ 커트<small>S / ↓ · 수비</small></button>
+      <button class="skill-btn block" data-skill="block">🛡️ 블록<small>Space · +10</small></button>
     </div>
   </div>
 
@@ -1052,10 +1064,10 @@ canvas#court {
 
   // --- Difficulties & Backend State ---
   const DIFFS = {
-    easy:       { label: 'Easy',       speed: 1.02, aiSpeed: 2.30, aiSpread: 0.54, aiErr: 0.05, aiDrive: 0.35 },
-    normal:     { label: 'Normal',     speed: 1.25, aiSpeed: 3.40, aiSpread: 0.70, aiErr: 0.015, aiDrive: 0.58 },
-    hard:       { label: 'Hard',       speed: 1.50, aiSpeed: 5.20, aiSpread: 0.84, aiErr: 0.003, aiDrive: 0.78 },
-    impossible: { label: 'Impossible', speed: 1.75, aiSpeed: 8.50, aiSpread: 0.94, aiErr: 0.00, aiDrive: 0.90 }
+    easy:       { label: 'Easy',       speed: 1.02, aiSpeed: 2.30, aiSpread: 0.54, aiErr: 0.05,  aiDrive: 0.14 },
+    normal:     { label: 'Normal',     speed: 1.25, aiSpeed: 3.40, aiSpread: 0.70, aiErr: 0.015, aiDrive: 0.25 },
+    hard:       { label: 'Hard',       speed: 1.50, aiSpeed: 5.20, aiSpread: 0.84, aiErr: 0.003, aiDrive: 0.38 },
+    impossible: { label: 'Impossible', speed: 1.75, aiSpeed: 8.50, aiSpread: 0.94, aiErr: 0.00,  aiDrive: 0.48 }
   };
 
   let mode = localStorage.getItem('rally_mode') || 'match';
@@ -2025,9 +2037,9 @@ canvas#court {
     const flightTime = Math.abs((landingZ - ball.z) / vz);
 
     ball.vx = (targetX - ball.x) / Math.max(0.20, flightTime);
-    ball.vz = vz; ball.vy = isDrive ? 0.96 : kind === 'chop' ? 1.54 : 1.20;
-    ball.spin = isDrive ? 2.8 : kind === 'chop' ? -2.0 : 0.5;
-    ball.sideSpin = isDrive ? (Math.random() - 0.5) * 2.6 * d.speed : (Math.random() - 0.5) * 1.1;
+    ball.vz = vz; ball.vy = isDrive ? 0.98 : kind === 'chop' ? 1.54 : 1.20;
+    ball.spin = isDrive ? 2.1 : kind === 'chop' ? -1.8 : 0.45;
+    ball.sideSpin = isDrive ? (Math.random() - 0.5) * 1.8 * d.speed : (Math.random() - 0.5) * 0.8;
     ball.color = isDrive ? '#ff4d5e' : (getEquippedItem('ball')?.color || '#ffffff');
     ball.lastHitter = 'ai';
     ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
@@ -2045,6 +2057,13 @@ canvas#court {
       if (shotBadgeTimer <= 0) shotBadge.classList.remove('show');
     }
     if (shake > 0) shake = Math.max(0, shake - dt * 24);
+
+    if (state === 'playing' || state === 'serve_wait') {
+      const moveDir = (keysDown.right ? 1 : 0) - (keysDown.left ? 1 : 0);
+      if (moveDir !== 0) {
+        player.targetX = Math.max(-0.98, Math.min(0.98, player.targetX + moveDir * 3.4 * dt));
+      }
+    }
 
     if (activeDuelCode && (state === 'playing' || state === 'serve_wait')) {
       duelSyncTimer += dt;
@@ -2444,13 +2463,42 @@ canvas#court {
     }
   });
 
+  const keysDown = { left: false, right: false };
+
+  function getKeyboardAimX() {
+    if (keysDown.left && !keysDown.right) return -0.75;
+    if (keysDown.right && !keysDown.left) return 0.75;
+    return player.x > 0.15 ? -0.45 : player.x < -0.15 ? 0.45 : 0;
+  }
+
   window.addEventListener('keydown', (e) => {
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+    const k = e.key.toLowerCase();
+    if (['arrowleft','arrowright','arrowup','arrowdown',' '].includes(k)) e.preventDefault();
     initAudio();
-    if (e.key === 'ArrowLeft' || e.key === 'a') player.targetX -= 0.22;
-    if (e.key === 'ArrowRight' || e.key === 'd') player.targetX += 0.22;
-    if (e.key === 'ArrowUp' || e.key === 'w') attemptPlayerHit('drive', 0);
-    if (e.key === 'ArrowDown' || e.key === 's') attemptPlayerHit('chop', 0);
-    if (e.key === ' ') attemptPlayerHit('block', 0);
+    if (k === 'arrowleft' || k === 'a') keysDown.left = true;
+    if (k === 'arrowright' || k === 'd') keysDown.right = true;
+    if (e.repeat) return;
+    const dirX = getKeyboardAimX();
+    if (k === 'arrowup' || k === 'w' || k === '1') attemptPlayerHit('drive', dirX);
+    if (k === 'q') attemptPlayerHit('sidespin', -0.8);
+    if (k === 'e') attemptPlayerHit('sidespin', 0.8);
+    if (k === '2') attemptPlayerHit('sidespin', dirX || 0.6);
+    if (k === 'arrowdown' || k === 's' || k === '3') attemptPlayerHit('chop', dirX);
+    if (k === ' ' || k === '4') attemptPlayerHit('block', dirX);
+    if ((k === 'p' || k === 'escape') && (state === 'playing' || state === 'serve_wait')) {
+      state = 'paused';
+      pauseOverlay.classList.remove('hidden');
+    } else if ((k === 'p' || k === 'escape') && state === 'paused') {
+      state = 'playing';
+      pauseOverlay.classList.add('hidden');
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowleft' || k === 'a') keysDown.left = false;
+    if (k === 'arrowright' || k === 'd') keysDown.right = false;
   });
 
   skillBtns.forEach(btn => {
