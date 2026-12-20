@@ -2054,7 +2054,8 @@ canvas#court {
     if (!activeDuelCode) return;
     if (!extra && !finished && pvpSyncInFlight) return;
     pvpSyncInFlight = true;
-    pvpLastSyncMs = performance.now();
+    const t0 = performance.now();
+    pvpLastSyncMs = t0;
     try {
       const payload = {
         code: activeDuelCode,
@@ -2064,7 +2065,7 @@ canvas#court {
         x: player.x,
         finished
       };
-      if (extra && extra.shot) payload.shot = extra.shot;
+      if (extra && extra.shot) payload.shot = Object.assign({ ts: Date.now() }, extra.shot);
       if (extra && extra.point_event) payload.point_event = extra.point_event;
       const r = await apiJson('api/duel/sync', {
         method: 'POST',
@@ -2072,13 +2073,14 @@ canvas#court {
         body: JSON.stringify(payload)
       });
       if (!r || !r.ok) return;
+      const rtt = Math.round(performance.now() - t0);
       const d = r.data;
       if (d && d.duel) {
         const duel = d.duel;
         const isHost = duel.host_id === myProfile.user_id;
         const oppName = isHost ? (duel.guest_name || '대기중') : duel.host_name;
         const oppScore = isHost ? duel.guest_score : duel.host_score;
-        duelPill.textContent = `방 #${activeDuelCode} · ${oppName} ${oppScore}점`;
+        duelPill.textContent = `방 #${activeDuelCode} · ${oppName} ${oppScore}점 · ${rtt}ms`;
 
         if (isPvpDuel) {
           const oppRawX = isHost ? (duel.guest_x || 0) : (duel.host_x || 0);
@@ -2097,6 +2099,16 @@ canvas#court {
             ball.bouncedMyHalf = false;
             ball.isServeFirstBounce = Boolean(s.isServeFirstBounce);
             ball.isEndSmash = Boolean(s.isEndSmash);
+            // Latency compensation: advance ball forward by ~half RTT (clamped 0..110ms)
+            const advSec = Math.max(0, Math.min(0.11, (rtt * 0.5) * 0.001));
+            if (advSec > 0.005) {
+              const g = -5.8 - ball.spin * 0.95;
+              ball.vy += g * advSec;
+              ball.vx += ball.sideSpin * 1.45 * advSec;
+              ball.x += ball.vx * advSec;
+              ball.y = Math.max(0.03, ball.y + ball.vy * advSec);
+              ball.z += ball.vz * advSec;
+            }
             ai.swingTimer = 0.22;
             ai.swingType = ai.x >= 0 ? 'fore' : 'back';
             sfxHit('drive');
@@ -2560,7 +2572,7 @@ canvas#court {
     }
 
     if (activeDuelCode && (state === 'playing' || state === 'serve_wait')) {
-      const intervalMs = isPvpDuel ? 180 : 2500;
+      const intervalMs = isPvpDuel ? 55 : 2500;
       if (performance.now() - pvpLastSyncMs > intervalMs) syncDuel(false);
     }
 
