@@ -862,13 +862,13 @@ canvas#court {
       <div class="shot-badge" id="shotBadge">FH TOPSPIN</div>
     </div>
 
-    <div class="controls-guide" id="controlsGuide">드래그 / A·D·←·→ 이동 · W(톱스핀) Q/E(횡회전) S(커트) Space(블록)</div>
+    <div class="controls-guide" id="controlsGuide">드래그·방향키(←→↑↓) 이동/앞뒤 · W·1(톱스핀) Q/E·2(횡회전) S·3(커트) Space·4(블록)</div>
 
     <div class="skill-bar">
-      <button class="skill-btn topspin" data-skill="drive">🔥 톱스핀<small>W / ↑ · 스매시</small></button>
-      <button class="skill-btn curve" data-skill="sidespin">⚡ 횡회전<small>Q / E · 치키타</small></button>
-      <button class="skill-btn chop" data-skill="chop">❄️ 커트<small>S / ↓ · 수비</small></button>
-      <button class="skill-btn block" data-skill="block">🛡️ 블록<small>Space · +10</small></button>
+      <button class="skill-btn topspin" data-skill="drive">🔥 톱스핀<small>W / 1 · 스매시</small></button>
+      <button class="skill-btn curve" data-skill="sidespin">⚡ 횡회전<small>Q / E / 2 · 치키타</small></button>
+      <button class="skill-btn chop" data-skill="chop">❄️ 커트<small>S / 3 · 수비</small></button>
+      <button class="skill-btn block" data-skill="block">🛡️ 블록<small>Space / 4 · +10</small></button>
     </div>
   </div>
 
@@ -1370,6 +1370,10 @@ canvas#court {
   const TW = 0.76;
   const TL = 1.37;
   const NET_H = 0.16;
+  // Player depth (z) range: near the net (-1.15) ~ behind the end line (-1.95)
+  const PLAYER_Z_BASE = -1.62;
+  const PLAYER_Z_FRONT = -1.15;
+  const PLAYER_Z_BACK = -1.95;
 
   // --- Game State ---
   let W = 400, H = 700, DPR = 1;
@@ -1385,15 +1389,64 @@ canvas#court {
   let shake = 0;
 
   const player = {
-    x: 0, prevX: 0, vx: 0, z: -1.62, targetX: 0,
+    x: 0, prevX: 0, vx: 0, z: -1.62, targetX: 0, targetZ: -1.62, prevZ: -1.62, vz: 0,
     stamina: 100, swingTimer: 0, swingType: 'fore', shotKind: 'drive',
     swingBuffer: 0, bufferedShot: null, tossTimer: 0
   };
 
   const ai = {
-    x: 0, prevX: 0, vx: 0, z: 1.62,
+    x: 0, prevX: 0, vx: 0, z: 1.44, vz: 0,
     swingTimer: 0, swingType: 'fore', tossTimer: 0
   };
+
+  // --- Adaptive AI: the opponent remembers the player's scoring patterns and adjusts ---
+  const AI_Z_MIN = 0.62, AI_Z_MAX = 1.65;
+  const AI_HOME_Z = 1.44;
+  const AI_MEM_KEY = 'rally_ai_memory_v1';
+  const aiMemory = {
+    shortCount: 0,   // short balls / chops that scored on the AI -> AI waits closer to the net
+    leftScore: 0,    // player scored into the left corner -> AI leans left
+    rightScore: 0,   // player scored into the right corner -> AI leans right
+    spinError: 0,    // conceded to spin (sidespin / topspin) -> AI predicts the curved trajectory
+    homeZ: AI_HOME_Z, homeX: 0, react: 0, learns: 0
+  };
+
+  function recomputeAiHome() {
+    // Short-ball losses pull the AI's resting depth forward.
+    aiMemory.homeZ = Math.max(0.95, AI_HOME_Z - Math.min(0.50, aiMemory.shortCount * 0.085));
+    // Corner losses bias the resting lateral position toward the side that keeps getting attacked.
+    aiMemory.homeX = Math.max(-0.42, Math.min(0.42, (aiMemory.rightScore - aiMemory.leftScore) * 0.07));
+    // Repeated patterns sharpen the AI's reaction / anticipation speed.
+    aiMemory.react = Math.min(0.45, aiMemory.shortCount * 0.045 + aiMemory.spinError * 0.035);
+  }
+
+  function loadAiMemory() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(AI_MEM_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        aiMemory.shortCount = Math.max(0, Math.min(30, Number(raw.shortCount) || 0));
+        aiMemory.leftScore = Math.max(0, Math.min(30, Number(raw.leftScore) || 0));
+        aiMemory.rightScore = Math.max(0, Math.min(30, Number(raw.rightScore) || 0));
+        aiMemory.spinError = Math.max(0, Math.min(30, Number(raw.spinError) || 0));
+        aiMemory.learns = Math.max(0, Math.min(99, Number(raw.learns) || 0));
+      }
+    } catch (_) {}
+    recomputeAiHome();
+  }
+
+  function saveAiMemory() {
+    try {
+      localStorage.setItem(AI_MEM_KEY, JSON.stringify({
+        shortCount: aiMemory.shortCount,
+        leftScore: aiMemory.leftScore,
+        rightScore: aiMemory.rightScore,
+        spinError: aiMemory.spinError,
+        learns: aiMemory.learns
+      }));
+    } catch (_) {}
+  }
+
+  loadAiMemory();
 
   const ball = {
     x: 0, y: 0.25, z: -1.42,
@@ -1408,6 +1461,7 @@ canvas#court {
   };
 
   let pendingServe = null;
+  let lastPlayerShot = null; // { kind, techName, landingZ, spin, sideSpin, at } — feeds the adaptive AI
   const popups = [];
   const sparks = [];
   const rings = [];
@@ -1731,7 +1785,8 @@ canvas#court {
     scoreMe = 0; scoreAi = 0; setsMeVal = 0; setsAiVal = 0;
     server = 'me';
     player.x = 0; player.targetX = 0; player.stamina = 100;
-    ai.x = 0;
+    player.z = PLAYER_Z_BASE; player.targetZ = PLAYER_Z_BASE; player.vz = 0;
+    ai.x = aiMemory.homeX; ai.z = aiMemory.homeZ; ai.vz = 0;
     menuOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     resultOverlay.classList.add('hidden');
@@ -1752,7 +1807,7 @@ canvas#court {
     if (server === 'me') {
       state = 'serve_wait';
       ball.x = Math.max(-0.48, Math.min(0.48, player.x));
-      ball.y = 0.22; ball.z = -1.44;
+      ball.y = 0.22; ball.z = Math.min(-1.12, player.z + 0.2);
       ball.vx = 0; ball.vy = 0; ball.vz = 0;
       ball.lastHitter = 'me';
     } else {
@@ -1772,7 +1827,7 @@ canvas#court {
     if (who === 'me') {
       player.tossTimer = 0.26;
       ball.x = Math.max(-0.48, Math.min(0.48, player.x));
-      ball.z = -1.44; ball.y = 0.24;
+      ball.z = Math.min(-1.12, player.z + 0.2); ball.y = 0.24;
       ball.vx = 0; ball.vy = 2.15; ball.vz = 0;
     } else {
       ai.tossTimer = 0.26;
@@ -1806,6 +1861,11 @@ canvas#court {
       ball.color = color; ball.lastHitter = 'me';
       ball.bouncedMyHalf = false; ball.bouncedOpponentHalf = false;
       player.swingTimer = 0.22; player.swingType = player.x >= -0.05 ? 'fore' : 'back';
+      lastPlayerShot = {
+        kind, techName: label,
+        landingZ: kind === 'chop' ? 0.80 : 1.05,
+        spin, sideSpin, at: performance.now()
+      };
       sfxHit(kind === 'sidespin' ? 'drive' : kind);
       addSparks(ball.x, ball.y, ball.z, color, 7);
       addPopup(ball.x, 0.34, ball.z, label, color);
@@ -1855,6 +1915,7 @@ canvas#court {
 
     if (winner === 'me') {
       scoreMe++;
+      if (reason === 'ACE!' || reason === 'WINNER!') aiLearnFromPoint();
       addPopup(ball.x, 0.35, Math.max(-1.2, Math.min(1.2, ball.z)), reason || 'POINT!', '#34d399');
     } else {
       scoreAi++;
@@ -1956,7 +2017,8 @@ canvas#court {
     }
     if (state !== 'playing' || ball.lastHitter !== 'ai') return false;
 
-    const inZ = ball.z <= -0.68 && ball.z >= -1.78;
+    // Hit window follows the player's current depth: [player.z - 0.35 (close to body), player.z + 0.55 (in front toward the net)]
+    const inZ = ball.z >= player.z - 0.35 && ball.z <= player.z + 0.55;
     const distX = Math.abs(ball.x - player.x);
     if (!inZ || distX > 0.36) {
       player.swingBuffer = 0.12;
@@ -1967,7 +2029,7 @@ canvas#court {
     const eqRacket = getEquippedItem('racket');
     const stat = (eqRacket && eqRacket.stat) ? eqRacket.stat : { power: 1, spin: 1, stam: 1 };
 
-    const idealZ = -1.18;
+    const idealZ = player.z + 0.25;
     const zErr = Math.abs(ball.z - idealZ);
     let timing = 'GOOD', timingColor = '#38bdf8', speedMul = 1.0;
     if (zErr < 0.22 && distX < 0.24) {
@@ -2006,6 +2068,37 @@ canvas#court {
       landingZ = 0.85; shotColor = '#ffffff'; stamCost = -10;
     }
 
+    // --- Depth-based shot modifiers (player.z): forward = fast push/drive, back = lob / defensive chop ---
+    const zForward = Math.max(-1, Math.min(1, (player.z - PLAYER_Z_BASE) / 0.38));
+    if (zForward > 0.15) {
+      const f = (zForward - 0.15) / 0.85; // 0..1 near the net
+      baseZ *= 1 + 0.14 * f;
+      baseVy *= 1 - 0.10 * f;
+      landingZ = Math.min(1.22, landingZ + 0.10 * f);
+      if (f > 0.30 && kind === 'drive' && techName !== 'SMASH!!') {
+        techName = isFore ? 'FAST PUSH' : 'BH PUSH';
+      } else if (f > 0.30 && kind === 'block') {
+        techName = 'QUICK PUSH';
+      }
+    } else if (zForward < -0.15) {
+      const b = (-zForward - 0.15) / 0.85; // 0..1 behind the end line
+      if (kind === 'chop') {
+        baseVy += 0.60 * b;
+        landingZ = Math.max(0.45, landingZ - 0.16 * b);
+        spinVal *= 1 + 0.15 * b;
+        if (b > 0.28) techName = 'LOB CHOP';
+      } else if (kind === 'drive') {
+        baseVy += 0.42 * b;
+        baseZ *= 1 - 0.08 * b;
+        landingZ = Math.min(1.04, landingZ + 0.04 * b);
+        if (b > 0.28 && techName !== 'SMASH!!') techName = 'DEFENSIVE LOB';
+      } else {
+        baseVy += 0.22 * b;
+        landingZ = Math.max(0.55, landingZ - 0.10 * b);
+        if (b > 0.28) techName = kind === 'sidespin' ? 'CURVE LOB' : 'DEEP BLOCK';
+      }
+    }
+
     const staminaFactor = player.stamina > 15 ? 1.0 : 0.74;
     player.stamina = Math.max(0, Math.min(100, player.stamina - stamCost));
 
@@ -2025,6 +2118,7 @@ canvas#court {
     player.swingType = isFore ? 'fore' : 'back';
     player.shotKind = kind;
     player.swingBuffer = 0;
+    lastPlayerShot = { kind, techName, landingZ, spin: spinVal, sideSpin: sideSpinVal, at: performance.now() };
 
     rally++;
     bumpRallyUI();
@@ -2036,6 +2130,74 @@ canvas#court {
     showShotBadge(`${techName} · ${timing}`, shotColor === '#ffffff' ? timingColor : shotColor);
     updateHUD();
     return true;
+  }
+
+  // --- Adaptive AI learning: called when the player wins a point with a shot the AI failed to return ---
+  function aiLearnFromPoint() {
+    if (!lastPlayerShot) return;
+    if (performance.now() - lastPlayerShot.at > 6000) return;
+    const shortBall = lastPlayerShot.kind === 'chop' || lastPlayerShot.landingZ < 0.95 || ball.z < aiMemory.homeZ - 0.30;
+    const cornerLeft = ball.x < -0.30;
+    const cornerRight = ball.x > 0.30;
+    const heavySpin = Math.abs(lastPlayerShot.sideSpin) > 0.8 || lastPlayerShot.spin > 2.0 || lastPlayerShot.kind === 'sidespin';
+
+    const notices = [];
+    if (shortBall) {
+      aiMemory.shortCount++;
+      if (aiMemory.shortCount >= 2 && aiMemory.shortCount % 2 === 0) notices.push('🧠 AI 학습: 숏볼 대비 전진!');
+    }
+    if (cornerRight) {
+      aiMemory.rightScore++;
+      if (aiMemory.rightScore >= 2 && aiMemory.rightScore % 2 === 0) notices.push('🧠 AI 학습: 오른쪽 코너 커버!');
+    } else if (cornerLeft) {
+      aiMemory.leftScore++;
+      if (aiMemory.leftScore >= 2 && aiMemory.leftScore % 2 === 0) notices.push('🧠 AI 학습: 왼쪽 코너 커버!');
+    }
+    if (heavySpin) {
+      aiMemory.spinError++;
+      if (aiMemory.spinError >= 2 && aiMemory.spinError % 2 === 0) notices.push('🧠 AI 학습: 회전 궤적 예측!');
+    }
+
+    recomputeAiHome();
+    if (shortBall || cornerLeft || cornerRight || heavySpin) saveAiMemory();
+    if (notices.length) {
+      aiMemory.learns++;
+      const msg = notices[0];
+      showShotBadge(msg, '#c4b5fd');
+      addPopup(player.x, 0.85, player.z, msg, '#c4b5fd');
+    }
+  }
+
+  // --- AI trajectory prediction: simulates the ball ahead (gravity, side-spin curve, bounces) ---
+  function predictIncoming() {
+    if (!(ball.lastHitter === 'me' && ball.vz > 0)) return null;
+    let px = ball.x, py = ball.y, pz = ball.z;
+    let pvx = ball.vx, pvy = ball.vy, pvz = ball.vz;
+    const pspin = ball.spin, pside = ball.sideSpin;
+    const step = 1 / 40;
+    let bounced = ball.bouncedOpponentHalf;
+    let lastGood = null;
+    for (let i = 0; i < 80; i++) {
+      const grav = -5.8 - pspin * 0.95;
+      pvy += grav * step;
+      pvx += pside * 1.15 * step;
+      px += pvx * step; py += pvy * step; pz += pvz * step;
+      if (py <= 0.025 && pvy < 0 && Math.abs(px) <= TW && Math.abs(pz) <= TL) {
+        py = 0.025;
+        pvy = Math.abs(pvy) * 0.84;
+        pvz *= pspin > 0 ? 1.05 : 0.93;
+        pvx += pside * 0.28;
+        if (pz > 0) bounced = true;
+      }
+      if (bounced && pz > 0.22) {
+        lastGood = { x: px, z: pz };
+        // Stop at the last playable moment: past the AI's normal reach, or the ball is dying short.
+        if (pz >= 1.58 || pvz < 0.15 || (pvy < 0 && py < 0.05 && pz < 1.05)) break;
+      }
+      if (pz > 2.45 || py < -0.6) break;
+    }
+    if (!lastGood) return null;
+    return { x: Math.max(-0.95, Math.min(0.95, lastGood.x)), z: Math.max(0.35, Math.min(1.75, lastGood.z)) };
   }
 
   function executeAiHit() {
@@ -2083,7 +2245,11 @@ canvas#court {
     if (state === 'playing' || state === 'serve_wait') {
       const moveDir = (keysDown.right ? 1 : 0) - (keysDown.left ? 1 : 0);
       if (moveDir !== 0) {
-        player.targetX = Math.max(-0.98, Math.min(0.98, player.targetX + moveDir * 3.4 * dt));
+        player.targetX = Math.max(-1.05, Math.min(1.05, player.targetX + moveDir * 3.4 * dt));
+      }
+      const moveZ = (keysDown.forward ? 1 : 0) - (keysDown.back ? 1 : 0);
+      if (moveZ !== 0) {
+        player.targetZ = Math.max(PLAYER_Z_BACK, Math.min(PLAYER_Z_FRONT, player.targetZ + moveZ * 1.65 * dt));
       }
     }
 
@@ -2102,6 +2268,10 @@ canvas#court {
     player.x += (player.targetX - player.x) * Math.min(1, dt * 16);
     player.x = Math.max(-1.05, Math.min(1.05, player.x));
     player.vx = (player.x - player.prevX) / Math.max(0.001, dt);
+    player.prevZ = player.z;
+    player.z += (player.targetZ - player.z) * Math.min(1, dt * 14);
+    player.z = Math.max(PLAYER_Z_BACK, Math.min(PLAYER_Z_FRONT, player.z));
+    player.vz = (player.z - player.prevZ) / Math.max(0.001, dt);
 
     if (player.swingTimer > 0) player.swingTimer = Math.max(0, player.swingTimer - dt);
     if (ai.swingTimer > 0) ai.swingTimer = Math.max(0, ai.swingTimer - dt);
@@ -2111,6 +2281,7 @@ canvas#court {
     if (state === 'serve_wait') {
       if (server === 'me') {
         ball.x = Math.max(-0.48, Math.min(0.48, player.x));
+        ball.z = Math.min(-1.12, player.z + 0.2);
         ball.y = 0.22 + Math.sin(performance.now() * 0.006) * 0.025;
       } else {
         aiServeTimer -= dt;
@@ -2146,12 +2317,24 @@ canvas#court {
 
     const d = DIFFS[diff];
     ai.prevX = ai.x;
-    const aiTargetX = ball.vz > 0 ? Math.max(-0.92, Math.min(0.92, ball.x)) : 0;
+    const prevAiZ = ai.z;
+    // Adaptive AI positioning: predict the incoming ball's curved path (spin + bounce) and move on both axes.
+    const pred = predictIncoming();
+    const aiTargetX = pred ? pred.x : aiMemory.homeX;
+    const aiTargetZ = pred ? Math.max(AI_Z_MIN, Math.min(AI_Z_MAX, pred.z)) : aiMemory.homeZ;
+    const learnSpeed = 1 + aiMemory.react * (pred ? 1 : 0.35);
+    const maxStep = d.aiSpeed * learnSpeed * dt;
     const dxAi = aiTargetX - ai.x;
-    const maxStep = d.aiSpeed * dt;
     ai.x += Math.abs(dxAi) > maxStep ? Math.sign(dxAi) * maxStep : dxAi;
+    ai.x = Math.max(-0.98, Math.min(0.98, ai.x));
     ai.vx = (ai.x - ai.prevX) / Math.max(0.001, dt);
+    const dzAi = aiTargetZ - ai.z;
+    const maxZStep = d.aiSpeed * 0.80 * learnSpeed * dt;
+    ai.z += Math.abs(dzAi) > maxZStep ? Math.sign(dzAi) * maxZStep : dzAi;
+    ai.z = Math.max(AI_Z_MIN, Math.min(AI_Z_MAX, ai.z));
+    ai.vz = (ai.z - prevAiZ) / Math.max(0.001, dt);
 
+    const prevBallZ = ball.z;
     const grav = -5.8 - ball.spin * 0.95;
     ball.vy += grav * dt;
     ball.vx += ball.sideSpin * 1.15 * dt;
@@ -2193,8 +2376,20 @@ canvas#court {
       }
     }
 
-    if (ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 1.15 && ball.z <= 1.68) {
-      if (ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.56) executeAiHit();
+    if (ball.lastHitter === 'me' && ball.vz > 0) {
+      const aiHitZMin = ai.z - 0.38, aiHitZMax = ai.z + 0.35;
+      const inAiZ = (ball.z >= aiHitZMin && ball.z <= aiHitZMax) || (prevBallZ < aiHitZMin && ball.z > aiHitZMax);
+      if (inAiZ && ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.56) executeAiHit();
+    }
+
+    // Dead ball on either half (the rally stalled on the table): the other side failed to return it.
+    if (ball.lastHitter === 'me' && ball.bouncedOpponentHalf && ball.z > 0 && ball.y <= 0.05 && Math.abs(ball.vy) < 0.45 && ball.vz < 0.5) {
+      awardPoint('me', 'WINNER!');
+      return;
+    }
+    if (ball.lastHitter === 'ai' && ball.bouncedMyHalf && ball.z < 0 && ball.y <= 0.05 && Math.abs(ball.vy) < 0.45 && ball.vz > -0.5) {
+      awardPoint('ai', 'MISS');
+      return;
     }
 
     if (ball.z > 2.25) awardPoint(ball.bouncedOpponentHalf ? 'me' : 'ai', ball.bouncedOpponentHalf ? 'WINNER!' : 'OUT');
@@ -2263,7 +2458,7 @@ canvas#court {
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cTop.x, cTop.y); ctx.lineTo(cBot.x, cBot.y); ctx.stroke();
 
-    drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626');
+    drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626', ai.vz);
 
     const nL0 = project(-TW - 0.08, 0, 0), nR0 = project(TW + 0.08, 0, 0);
     const nL1 = project(-TW - 0.08, NET_H, 0), nR1 = project(TW + 0.08, NET_H, 0);
@@ -2316,7 +2511,7 @@ canvas#court {
     ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1; ctx.stroke();
 
     const eqRacket = getEquippedItem('racket');
-    drawCharacter(player.x, player.z, true, player.swingTimer, player.swingType, player.tossTimer, player.vx, player.shotKind, eqRacket ? eqRacket.color : '#ef4444');
+    drawCharacter(player.x, player.z, true, player.swingTimer, player.swingType, player.tossTimer, player.vx, player.shotKind, eqRacket ? eqRacket.color : '#ef4444', player.vz);
 
     for (const sp of sparks) {
       const p = project(sp.x, sp.y, sp.z);
@@ -2338,85 +2533,344 @@ canvas#court {
     ctx.restore();
   }
 
-  function drawCharacter(x, z, isPlayer, swingTimer, swingType, tossTimer = 0, vx = 0, shotKind = 'drive', racketColor = '#ef4444') {
-    const lean = Math.max(-0.14, Math.min(0.14, vx * 0.035));
-    const idleBob = (swingTimer <= 0 && tossTimer <= 0) ? Math.sin(performance.now() * 0.008 + (isPlayer ? 0 : 2)) * 0.015 : 0;
-    const base = project(x, -0.75, z);
-    const hip = project(x + lean * 0.35, -0.15 + idleBob, z);
-    const shoulder = project(x + lean, 0.32 + idleBob, z);
-    const head = project(x + lean * 1.15, 0.56 + idleBob, z);
-    const sc = base.s;
-
-    ctx.save();
-    if (isPlayer) ctx.globalAlpha = 0.88;
-
-    const legSpread = sc * (0.22 + Math.min(0.08, Math.abs(vx) * 0.015));
-    const kneeDip = Math.min(8, Math.abs(vx) * 1.6);
-    ctx.strokeStyle = isPlayer ? '#e2e8f0' : '#cbd5e1';
-    ctx.lineWidth = Math.max(2.5, sc * 0.032);
-    ctx.lineCap = 'round';
+  // --- Character rendering helpers (realistic proportions, tapered limbs, floor shadow) ---
+  function shadeColor(hex, f) {
+    const h = String(hex).replace('#', '');
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+    const n = parseInt(full, 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
+    else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
+    const c = (v) => Math.round(Math.max(0, Math.min(255, v)));
+    return `rgb(${c(r)},${c(g)},${c(b)})`;
+  }
+  function taperLimb(a, ra, b, rb, fill) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 0.0001;
+    const nx = -dy / len, ny = dx / len;
+    ctx.fillStyle = fill;
     ctx.beginPath();
-    ctx.moveTo(hip.x, hip.y);
-    ctx.lineTo(hip.x - legSpread * 0.72, (hip.y + base.y) * 0.52 + kneeDip);
-    ctx.lineTo(base.x - legSpread, base.y);
-    ctx.moveTo(hip.x, hip.y);
-    ctx.lineTo(hip.x + legSpread * 0.72, (hip.y + base.y) * 0.52 + kneeDip);
-    ctx.lineTo(base.x + legSpread, base.y);
-    ctx.stroke();
+    ctx.moveTo(a.x + nx * ra, a.y + ny * ra);
+    ctx.lineTo(b.x + nx * rb, b.y + ny * rb);
+    ctx.lineTo(b.x - nx * rb, b.y - ny * rb);
+    ctx.lineTo(a.x - nx * ra, a.y - ny * ra);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath(); ctx.arc(a.x, a.y, Math.max(0.5, ra), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.5, rb), 0, Math.PI * 2); ctx.fill();
+  }
+  function jointDot(p, r, fill) {
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5, r), 0, Math.PI * 2); ctx.fill();
+  }
+  function polyFill(pts, fill) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function lerpP(a, b, t) {
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+  function clampReach(S, H, maxR) {
+    const dx = H.x - S.x, dy = H.y - S.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > maxR) { H.x = S.x + (dx / d) * maxR; H.y = S.y + (dy / d) * maxR; }
+  }
+  function solveElbow(S, H, L1, L2) {
+    const dx = H.x - S.x, dy = H.y - S.y;
+    const rawD = Math.hypot(dx, dy) || 1;
+    const d = Math.max(Math.abs(L1 - L2) + 1, Math.min(L1 + L2 - 1, rawD));
+    const ux = dx / rawD, uy = dy / rawD;
+    const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    const px = S.x + ux * a, py = S.y + uy * a;
+    return { x: px - uy * h, y: py + ux * h };
+  }
 
-    ctx.fillStyle = isPlayer ? '#141625' : '#1e293b';
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 1.5;
-    const tw = sc * 0.14;
-    ctx.fillRect(shoulder.x - tw, shoulder.y, tw * 2, Math.max(10, hip.y - shoulder.y));
-    ctx.strokeRect(shoulder.x - tw, shoulder.y, tw * 2, Math.max(10, hip.y - shoulder.y));
+  function drawCharacter(x, z, isPlayer, swingTimer, swingType, tossTimer = 0, vx = 0, shotKind = 'drive', racketColor = '#ef4444', vz = 0) {
+    const now = performance.now();
+    const idleBob = (swingTimer <= 0 && tossTimer <= 0) ? Math.sin(now * 0.008 + (isPlayer ? 0 : 2)) * 0.012 : 0;
+    const base = project(x, -0.75, z);
+    const sc = base.s;
+    const floorY = -0.75;
 
-    const hr = Math.max(5, sc * 0.085);
-    ctx.fillStyle = isPlayer ? '#181826' : '#f1d2b6';
-    ctx.beginPath(); ctx.arc(head.x, head.y, hr, 0, Math.PI * 2); ctx.fill();
-    if (!isPlayer) {
-      ctx.fillStyle = '#111827';
-      ctx.beginPath(); ctx.arc(head.x, head.y - hr * 0.25, hr * 0.95, Math.PI, 0); ctx.fill();
-    }
-
-    const side = swingType === 'fore' ? 1 : -1;
-    if (tossTimer > 0) {
-      const tossLift = Math.sin((tossTimer / 0.26) * Math.PI);
-      const tHandX = shoulder.x - side * sc * 0.16;
-      const tHandY = shoulder.y - sc * (0.04 + tossLift * 0.20);
-      ctx.strokeStyle = isPlayer ? '#e2e8f0' : '#f1d2b6';
-      ctx.lineWidth = Math.max(2, sc * 0.022);
-      ctx.beginPath(); ctx.moveTo(shoulder.x - side * tw * 0.7, shoulder.y + 4); ctx.lineTo(tHandX, tHandY); ctx.stroke();
-    }
-
+    // --- Pose parameters ---
+    const leanX = Math.max(-0.14, Math.min(0.14, vx * 0.040));
+    const lunge = Math.max(-1, Math.min(1, vz * 0.22));
     const progress = swingTimer > 0 ? 1 - (swingTimer / 0.22) : 0;
     const swingFrac = swingTimer > 0 ? Math.sin(progress * Math.PI) : 0;
-    const followThrough = swingTimer > 0 ? (progress - 0.35) * 0.28 : 0;
-    const backswing = tossTimer > 0 ? Math.sin((tossTimer / 0.26) * Math.PI) * 0.12 : 0;
-    const handX = shoulder.x + side * sc * (0.20 - followThrough + backswing);
-    const handY = shoulder.y + sc * (0.04 - swingFrac * 0.20 + backswing * 0.5);
+    const side = swingType === 'fore' ? 1 : -1;
+    const running = Math.min(1, Math.abs(vx) * 0.9 + Math.abs(vz) * 1.1);
 
-    ctx.strokeStyle = isPlayer ? '#e2e8f0' : '#f1d2b6';
-    ctx.lineWidth = Math.max(2, sc * 0.025);
-    ctx.beginPath(); ctx.moveTo(shoulder.x + side * tw * 0.7, shoulder.y + 4); ctx.lineTo(handX, handY); ctx.stroke();
+    // --- Palette ---
+    const skin = isPlayer ? '#e7b189' : '#f2d3b8';
+    const skinShade = isPlayer ? '#c48d65' : '#d6ad8f';
+    const hairCol = isPlayer ? '#17141f' : '#101318';
+    const jersey = isPlayer ? '#2a3270' : '#c01f40';
+    const jerseyDark = isPlayer ? '#181d49' : '#87142c';
+    const jerseyHi = isPlayer ? '#3d48a0' : '#e03556';
+    const trim = isPlayer ? '#8f7dff' : '#ffffff';
+    const shortsCol = isPlayer ? '#131834' : '#1a1d29';
+    const shortsDark = isPlayer ? '#0c1025' : '#0f1119';
+    const sockCol = '#eef2f8';
+    const shoeCol = '#f5f7ff';
+    const shoeAccent = isPlayer ? '#7c5cff' : '#e11d48';
 
-    if (swingTimer > 0) {
-      ctx.globalAlpha = (swingTimer / 0.22) * 0.75;
-      ctx.strokeStyle = shotKind === 'chop' ? '#38bdf8' : shotKind === 'sidespin' ? '#c084fc' : '#ffd426';
-      ctx.lineWidth = Math.max(2.5, sc * 0.028);
-      ctx.beginPath();
-      const arcR = sc * 0.24;
-      if (side > 0) ctx.arc(shoulder.x, shoulder.y, arcR, -0.4, 0.9, false);
-      else ctx.arc(shoulder.x, shoulder.y, arcR, Math.PI - 0.9, Math.PI + 0.4, false);
-      ctx.stroke();
-      ctx.globalAlpha = isPlayer ? 0.88 : 1;
+    ctx.save();
+    if (isPlayer) ctx.globalAlpha = 0.94;
+    ctx.lineJoin = 'round';
+
+    // --- Floor shadow (3D ground contact) ---
+    const shadowC = project(x + leanX * 0.4, floorY + 0.01, z + 0.04);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(shadowC.x, shadowC.y, Math.max(6, sc * (0.30 + running * 0.10)), Math.max(2.5, sc * (0.095 + running * 0.02)), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
+    ctx.beginPath();
+    ctx.ellipse(shadowC.x + leanX * sc * 0.22, shadowC.y, Math.max(4, sc * (0.19 + running * 0.06)), Math.max(1.5, sc * 0.055), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // --- Legs: lunge stance with hip / knee / ankle / shoe ---
+    const stanceW = 0.15 + Math.min(0.07, running * 0.05) + swingFrac * 0.025;
+    const stride = Math.max(-0.12, Math.min(0.14, lunge * 0.11)) + swingFrac * (shotKind === 'chop' ? 0.02 : 0.05);
+    const hipDip = Math.min(0.075, running * 0.045 + swingFrac * 0.035 + Math.max(0, -lunge) * 0.03);
+    const hipY = -0.165 + idleBob * 0.5 - hipDip;
+    const dirToe = isPlayer ? 1 : -1;
+
+    // Racket-side foot (world +x) loads behind; off-side foot (world -x) steps into the lunge.
+    const fwR = { x: x + stanceW, z: z - 0.05 - stride * 0.30 + leanX * 0.2 };
+    const fwL = { x: x - stanceW, z: z + 0.04 + stride * 0.70 };
+
+    function legPoints(fw) {
+      const ankle = project(fw.x, floorY + 0.085, fw.z);
+      const knee = project(fw.x * 0.60 + x * 0.40, floorY + 0.30 - hipDip * 0.35, fw.z * 0.50 + z * 0.50 + 0.045);
+      const hip = project(fw.x * 0.55 + x * 0.45, hipY, z);
+      const heel = project(fw.x, floorY + 0.045, fw.z - dirToe * 0.035);
+      const toe = project(fw.x, floorY + 0.015, fw.z + dirToe * 0.105);
+      return { hip, knee, ankle, heel, toe };
     }
 
-    ctx.fillStyle = racketColor;
+    function drawLeg(pts, dark) {
+      const { hip, knee, ankle, heel, toe } = pts;
+      const skinC = dark ? skinShade : skin;
+      // bare thigh below the shorts -> knee -> calf
+      const thighStart = lerpP(hip, knee, 0.34);
+      taperLimb(thighStart, sc * 0.060, knee, sc * 0.047, skinC);
+      jointDot(knee, sc * 0.048, skinC);
+      taperLimb(knee, sc * 0.046, ankle, sc * 0.028, skinC);
+      // sock
+      const sockTop = lerpP(ankle, knee, 0.36);
+      taperLimb(sockTop, sc * 0.031, lerpP(ankle, toe, 0.18), sc * 0.029, sockCol);
+      // sneaker: upper + colored midsole + dark outsole + laces
+      taperLimb(heel, sc * 0.043, toe, sc * 0.030, shoeCol);
+      taperLimb({ x: heel.x, y: heel.y + sc * 0.030 }, sc * 0.015, { x: toe.x, y: toe.y + sc * 0.026 }, sc * 0.012, shoeAccent);
+      taperLimb({ x: heel.x, y: heel.y + sc * 0.043 }, sc * 0.007, { x: toe.x, y: toe.y + sc * 0.038 }, sc * 0.006, '#1b1b26');
+      taperLimb(lerpP(heel, toe, 0.40), sc * 0.006, lerpP(heel, toe, 0.70), sc * 0.005, '#ffffff');
+    }
+
+    const legR = legPoints(fwR);
+    const legL = legPoints(fwL);
+    // far leg (world +x is farther from the left-rear camera) is drawn first
+    drawLeg(legR, true);
+    drawLeg(legL, false);
+
+    // --- Shorts ---
+    const hemL = lerpP(legL.hip, legL.knee, 0.40);
+    const hemR = lerpP(legR.hip, legR.knee, 0.40);
+    taperLimb(legR.hip, sc * 0.078, hemR, sc * 0.066, shortsDark);
+    taperLimb(legL.hip, sc * 0.080, hemL, sc * 0.068, shortsCol);
+    polyFill([
+      project(x + leanX * 0.55 - 0.125, -0.045 + idleBob * 0.4 - hipDip * 0.5, z),
+      project(x + leanX * 0.55 + 0.125, -0.045 + idleBob * 0.4 - hipDip * 0.5, z),
+      legR.hip,
+      legL.hip
+    ], shortsCol);
+    // side stripe on the near leg
+    taperLimb(lerpP(legL.hip, legL.knee, 0.05), sc * 0.011, lerpP(hemL, hemR, 0.10), sc * 0.009, trim);
+
+    // --- Torso / jersey (shoulder rotation during the swing) ---
+    const shoulderRot = swingFrac * 0.10 * side;
+    const shY = 0.315 + idleBob - hipDip * 0.35;
+    const shHalf = 0.170;
+    const shLeft = project(x + leanX * 1.0 - shHalf, shY - shoulderRot * 0.30, z - shoulderRot);
+    const shRight = project(x + leanX * 1.0 + shHalf, shY + shoulderRot * 0.30, z + shoulderRot);
+    const waistL = project(x + leanX * 0.62 - 0.128, -0.055 + idleBob * 0.4 - hipDip * 0.5, z);
+    const waistR = project(x + leanX * 0.62 + 0.128, -0.055 + idleBob * 0.4 - hipDip * 0.5, z);
+    const hipLp = project(x + leanX * 0.48 - 0.142, hipY + 0.01, z);
+    const hipRp = project(x + leanX * 0.48 + 0.142, hipY + 0.01, z);
+
+    const jerseyGrad = ctx.createLinearGradient(shLeft.x, shLeft.y, hipLp.x, hipLp.y);
+    jerseyGrad.addColorStop(0, jerseyHi);
+    jerseyGrad.addColorStop(0.45, jersey);
+    jerseyGrad.addColorStop(1, jerseyDark);
+    ctx.fillStyle = jerseyGrad;
     ctx.beginPath();
-    ctx.ellipse(handX + side * 4, handY - 5, Math.max(4, sc * 0.055), Math.max(5, sc * 0.072), swingFrac * 0.65 * side, 0, Math.PI * 2);
+    ctx.moveTo(shLeft.x, shLeft.y);
+    ctx.quadraticCurveTo((shLeft.x + shRight.x) / 2, Math.min(shLeft.y, shRight.y) - sc * 0.030, shRight.x, shRight.y);
+    ctx.lineTo(waistR.x, waistR.y);
+    ctx.lineTo(hipRp.x, hipRp.y);
+    ctx.lineTo(hipLp.x, hipLp.y);
+    ctx.lineTo(waistL.x, waistL.y);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2; ctx.stroke();
+    // side panel accent stripe
+    ctx.save();
+    ctx.globalAlpha *= 0.55;
+    polyFill([shRight, waistR, hipRp, lerpP(hipRp, hipLp, 0.18)], trim);
+    ctx.restore();
+    // hem shadow
+    ctx.strokeStyle = 'rgba(0,0,0,0.30)';
+    ctx.lineWidth = Math.max(1, sc * 0.008);
+    ctx.beginPath(); ctx.moveTo(hipLp.x, hipLp.y); ctx.lineTo(hipRp.x, hipRp.y); ctx.stroke();
+
+    // --- Neck & collar ---
+    const neckBase = project(x + leanX * 1.05, shY + 0.02, z);
+    const neckTop = project(x + leanX * 1.15, shY + 0.085, z);
+    taperLimb(neckBase, sc * 0.050, neckTop, sc * 0.043, skinShade);
+    ctx.strokeStyle = trim;
+    ctx.lineWidth = Math.max(1.5, sc * 0.016);
+    ctx.beginPath();
+    if (isPlayer) ctx.arc(neckTop.x, neckTop.y + sc * 0.010, sc * 0.062, 0.12 * Math.PI, 0.88 * Math.PI);
+    else ctx.arc(neckTop.x, neckTop.y + sc * 0.018, sc * 0.058, 0.10 * Math.PI, 0.90 * Math.PI);
+    ctx.stroke();
+
+    // --- Head & hair ---
+    const headC = project(x + leanX * 1.15, shY + 0.235 + idleBob * 0.6, z + shoulderRot * 0.4);
+    const hr = Math.max(5, sc * 0.088);
+    jointDot({ x: headC.x - hr * 0.90, y: headC.y + hr * 0.06 }, hr * 0.26, skinShade);
+    jointDot({ x: headC.x + hr * 0.90, y: headC.y + hr * 0.06 }, hr * 0.26, skinShade);
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.ellipse(headC.x, headC.y, hr * 0.88, hr * 1.02, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (isPlayer) {
+      // back view: hair covers the back of the head + accent headband
+      ctx.fillStyle = hairCol;
+      ctx.beginPath();
+      ctx.ellipse(headC.x, headC.y - hr * 0.06, hr * 0.95, hr * 0.98, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = trim;
+      ctx.lineWidth = Math.max(1.5, hr * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(headC.x - hr * 0.85, headC.y - hr * 0.12);
+      ctx.quadraticCurveTo(headC.x, headC.y + hr * 0.14, headC.x + hr * 0.85, headC.y - hr * 0.12);
+      ctx.stroke();
+    } else {
+      // front view: hair cap + fringe + eyes + headband
+      ctx.fillStyle = hairCol;
+      ctx.beginPath();
+      ctx.ellipse(headC.x, headC.y - hr * 0.40, hr * 0.94, hr * 0.78, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(headC.x - hr * 0.28, headC.y - hr * 0.30, hr * 0.48, hr * 0.30, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      if (hr >= 6) {
+        ctx.fillStyle = '#1f2937';
+        ctx.beginPath(); ctx.arc(headC.x - hr * 0.30, headC.y + hr * 0.06, Math.max(0.8, hr * 0.10), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(headC.x + hr * 0.30, headC.y + hr * 0.06, Math.max(0.8, hr * 0.10), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = trim;
+      ctx.lineWidth = Math.max(1.5, hr * 0.17);
+      ctx.beginPath();
+      ctx.moveTo(headC.x - hr * 0.85, headC.y - hr * 0.24);
+      ctx.quadraticCurveTo(headC.x, headC.y - hr * 0.08, headC.x + hr * 0.85, headC.y - hr * 0.24);
+      ctx.stroke();
+    }
+
+    // --- Arms (upper arm / elbow / forearm / wrist / hand) ---
+    const L1 = sc * 0.150; // upper arm
+    const L2 = sc * 0.155; // forearm
+    const maxReach = L1 + L2 - 2;
+
+    function drawArm(sh, elbow, hand, handR) {
+      // short jersey sleeve with accent cuff
+      const sleeveEnd = lerpP(sh, elbow, 0.48);
+      taperLimb(sh, sc * 0.064, sleeveEnd, sc * 0.056, jersey);
+      taperLimb(lerpP(sh, elbow, 0.36), sc * 0.058, sleeveEnd, sc * 0.055, trim);
+      // skin: upper arm, elbow joint, forearm, wrist, hand
+      taperLimb(lerpP(sh, elbow, 0.47), sc * 0.047, elbow, sc * 0.040, skin);
+      jointDot(elbow, sc * 0.041, skinShade);
+      taperLimb(elbow, sc * 0.040, hand, sc * 0.028, skin);
+      jointDot(lerpP(elbow, hand, 0.72), sc * 0.030, skinShade);
+      jointDot(hand, handR, skin);
+    }
+
+    // Off-hand (balance arm): counterbalances the swing and tosses the ball on a serve.
+    const offSide = -side;
+    const offSh = side > 0 ? shLeft : shRight;
+    const tossLift = tossTimer > 0 ? Math.sin((tossTimer / 0.26) * Math.PI) : 0;
+    const offHand = {
+      x: offSh.x + offSide * sc * (0.235 + swingFrac * 0.09 - tossLift * 0.06),
+      y: offSh.y + sc * (0.155 - swingFrac * 0.10 - tossLift * 0.34) + idleBob * sc * 0.4
+    };
+    clampReach(offSh, offHand, maxReach);
+    const offElbow = solveElbow(offSh, offHand, L1, L2);
+    drawArm(offSh, offElbow, offHand, sc * 0.036);
+
+    // Racket arm: two-bone IK toward the animated hand target.
+    const shRk = side > 0 ? shRight : shLeft;
+    let hx = side * 0.235, hy = 0.085 + idleBob * 0.5;
+    if (swingTimer > 0) {
+      const t = progress;
+      if (shotKind === 'drive') {
+        hx = side * (0.235 + 0.06 * Math.sin(t * Math.PI) - 0.26 * t * t);
+        hy = 0.095 - 0.30 * Math.sin(t * Math.PI * 0.62) - 0.05 * t;
+      } else if (shotKind === 'chop') {
+        hx = side * (0.235 + 0.035 * Math.sin(t * Math.PI));
+        hy = 0.065 - 0.15 * Math.sin(t * Math.PI) + 0.15 * t;
+      } else if (shotKind === 'sidespin') {
+        hx = side * (0.235 + 0.12 * Math.sin(t * Math.PI) - 0.19 * t);
+        hy = 0.075 - 0.12 * Math.sin(t * Math.PI);
+      } else {
+        hx = side * (0.235 + 0.025 * Math.sin(t * Math.PI));
+        hy = 0.085 - 0.05 * Math.sin(t * Math.PI);
+      }
+    } else if (tossTimer > 0) {
+      hx = side * 0.225; hy = 0.12;
+    }
+    const rackHand = { x: shRk.x + sc * hx, y: shRk.y + sc * hy };
+    clampReach(shRk, rackHand, maxReach);
+    const rackElbow = solveElbow(shRk, rackHand, L1, L2);
+    drawArm(shRk, rackElbow, rackHand, sc * 0.038);
+
+    // Swing swoosh
+    if (swingTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha *= (swingTimer / 0.22) * 0.7;
+      ctx.strokeStyle = shotKind === 'chop' ? '#38bdf8' : shotKind === 'sidespin' ? '#c084fc' : '#ffd426';
+      ctx.lineWidth = Math.max(2.5, sc * 0.026);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const arcR = sc * 0.26;
+      const mid = lerpP(shRk, rackHand, 0.55);
+      if (side > 0) ctx.arc(mid.x, mid.y, arcR, -0.7, 0.55, false);
+      else ctx.arc(mid.x, mid.y, arcR, Math.PI - 0.55, Math.PI + 0.7, false);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // --- Racket: wooden handle + rubber blade ---
+    const armAng = Math.atan2(rackHand.y - rackElbow.y, rackHand.x - rackElbow.x);
+    const bladeAngle = armAng + (side > 0 ? -0.50 : 0.50) + swingFrac * 0.35 * (shotKind === 'chop' ? 1 : -1);
+    const bladeC = { x: rackHand.x + Math.cos(bladeAngle) * sc * 0.085, y: rackHand.y + Math.sin(bladeAngle) * sc * 0.085 };
+    taperLimb(rackHand, sc * 0.017, bladeC, sc * 0.019, '#2f2118');
+    ctx.save();
+    ctx.translate(bladeC.x, bladeC.y);
+    ctx.rotate(bladeAngle - Math.PI / 2);
+    const brx = Math.max(4, sc * 0.056), bry = Math.max(5, sc * 0.074);
+    ctx.fillStyle = racketColor;
+    ctx.beginPath(); ctx.ellipse(0, 0, brx, bry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 15, 25, 0.85)';
+    ctx.lineWidth = Math.max(1, sc * 0.008);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.beginPath(); ctx.ellipse(-brx * 0.28, -bry * 0.30, brx * 0.42, bry * 0.40, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 
     ctx.restore();
   }
@@ -2447,23 +2901,42 @@ canvas#court {
   }
 
   // --- Controls ---
-  let pointerActive = false, startX = 0, startY = 0, startTime = 0, lastMoveX = 0, swipedThisTouch = false;
+  // Slow drag = smooth positioning (left/right + forward/back toward/away from the net).
+  // A fast flick = shot, a short tap = block, so positioning never eats a hit.
+  let pointerActive = false, startX = 0, startY = 0, startTime = 0, lastMoveX = 0, lastMoveY = 0, lastMoveTime = 0, flickVel = 0, swipedThisTouch = false;
 
   canvas.addEventListener('pointerdown', (e) => {
     initAudio();
     if (state !== 'playing' && state !== 'serve_wait') return;
     pointerActive = true;
-    startX = e.clientX; startY = e.clientY; lastMoveX = e.clientX;
-    startTime = performance.now(); swipedThisTouch = false;
+    startX = e.clientX; startY = e.clientY;
+    lastMoveX = e.clientX; lastMoveY = e.clientY; lastMoveTime = performance.now();
+    startTime = performance.now(); flickVel = 0; swipedThisTouch = false;
     canvas.setPointerCapture(e.pointerId);
   });
 
   canvas.addEventListener('pointermove', (e) => {
     if (!pointerActive) return;
-    const dxMove = e.clientX - lastMoveX; lastMoveX = e.clientX;
-    player.targetX = Math.max(-1.05, Math.min(1.05, player.targetX + (dxMove / W) * 2.45));
+    const now = performance.now();
+    const dxMove = e.clientX - lastMoveX;
+    const dyMove = e.clientY - lastMoveY;
+    lastMoveX = e.clientX; lastMoveY = e.clientY;
+    const dtSample = Math.max(4, now - lastMoveTime);
+    lastMoveTime = now;
+    const instSpeed = Math.hypot(dxMove, dyMove) / dtSample; // px / ms
+    flickVel = flickVel * 0.5 + instSpeed * 0.5;
+
+    if (!swipedThisTouch) {
+      // Position drag: x follows horizontal movement, z follows vertical movement
+      // (finger up = step toward the net, finger down = step back behind the end line).
+      player.targetX = Math.max(-1.05, Math.min(1.05, player.targetX + (dxMove / W) * 2.45));
+      player.targetZ = Math.max(PLAYER_Z_BACK, Math.min(PLAYER_Z_FRONT, player.targetZ - (dyMove / H) * 1.65));
+    }
+
     const totalDy = e.clientY - startY, totalDx = e.clientX - startX;
-    if (!swipedThisTouch && (Math.abs(totalDy) > 24 || Math.abs(totalDx) > 34)) {
+    const totalDist = Math.hypot(totalDx, totalDy);
+    // Fast flick = shot (once per touch). Slow drags stay as movement only.
+    if (!swipedThisTouch && totalDist > 28 && flickVel > 0.80) {
       swipedThisTouch = true;
       let kind = 'drive';
       if (totalDy < -18) kind = 'drive';
@@ -2485,7 +2958,7 @@ canvas#court {
     }
   });
 
-  const keysDown = { left: false, right: false };
+  const keysDown = { left: false, right: false, forward: false, back: false };
 
   function getKeyboardAimX() {
     if (keysDown.left && !keysDown.right) return -0.75;
@@ -2501,15 +2974,19 @@ canvas#court {
       e.preventDefault();
     }
     initAudio();
+    // Movement: arrow keys (4-way: left/right + forward/back). A/D also move left/right.
+    // Skills are on W/Q/E/S/Space and 1-4 so movement and shots never overlap.
     if (code === 'ArrowLeft' || code === 'KeyA' || k === 'a' || k === 'ㅁ') keysDown.left = true;
     if (code === 'ArrowRight' || code === 'KeyD' || k === 'd' || k === 'ㅇ') keysDown.right = true;
+    if (code === 'ArrowUp' || k === 'arrowup') keysDown.forward = true;
+    if (code === 'ArrowDown' || k === 'arrowdown') keysDown.back = true;
     if (e.repeat) return;
     const dirX = getKeyboardAimX();
-    if (code === 'ArrowUp' || code === 'KeyW' || code === 'Digit1' || k === 'w' || k === 'ㅈ') attemptPlayerHit('drive', dirX);
+    if (code === 'KeyW' || code === 'Digit1' || k === 'w' || k === 'ㅈ' || k === '1') attemptPlayerHit('drive', dirX);
     if (code === 'KeyQ' || k === 'q' || k === 'ㅂ') attemptPlayerHit('sidespin', -0.8);
     if (code === 'KeyE' || k === 'e' || k === 'ㄷ') attemptPlayerHit('sidespin', 0.8);
     if (code === 'Digit2' || k === '2') attemptPlayerHit('sidespin', dirX || 0.6);
-    if (code === 'ArrowDown' || code === 'KeyS' || code === 'Digit3' || k === 's' || k === 'ㄴ') attemptPlayerHit('chop', dirX);
+    if (code === 'KeyS' || code === 'Digit3' || k === 's' || k === 'ㄴ' || k === '3') attemptPlayerHit('chop', dirX);
     if (code === 'Space' || code === 'Digit4' || k === ' ' || k === '4') attemptPlayerHit('block', dirX);
     if ((code === 'KeyP' || code === 'Escape' || k === 'p' || k === 'ㅔ') && (state === 'playing' || state === 'serve_wait')) {
       state = 'paused';
@@ -2525,6 +3002,8 @@ canvas#court {
     const k = (e.key || '').toLowerCase();
     if (code === 'ArrowLeft' || code === 'KeyA' || k === 'a' || k === 'ㅁ') keysDown.left = false;
     if (code === 'ArrowRight' || code === 'KeyD' || k === 'd' || k === 'ㅇ') keysDown.right = false;
+    if (code === 'ArrowUp' || k === 'arrowup') keysDown.forward = false;
+    if (code === 'ArrowDown' || k === 'arrowdown') keysDown.back = false;
   });
 
   skillBtns.forEach(btn => {
