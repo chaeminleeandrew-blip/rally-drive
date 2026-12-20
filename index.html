@@ -632,6 +632,39 @@ canvas#court {
   border-color: rgba(255, 212, 38, 0.55);
   background: rgba(255, 212, 38, 0.09);
 }
+.train-hud {
+  position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  z-index: 15; pointer-events: none; width: min(92vw, 420px);
+}
+.train-hud.hidden { display: none; }
+.train-skills-row { display: flex; gap: 6px; width: 100%; justify-content: center; }
+.train-skill-pill {
+  flex: 1; background: rgba(12, 16, 32, 0.86); border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 10px; padding: 5px 8px; font-size: 11px; font-weight: 800; color: #fff;
+}
+.train-skill-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,0.12); margin-top: 4px; overflow: hidden; }
+.train-skill-fill { height: 100%; width: 0%; transition: width .2s; }
+.train-guide {
+  position: absolute; bottom: 132px; left: 50%; transform: translateX(-50%);
+  background: rgba(12,16,32,0.82); border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 999px; padding: 5px 14px; font-size: 12px; font-weight: 800;
+  color: #fde68a; z-index: 14; pointer-events: none; white-space: nowrap;
+}
+.train-guide.hidden { display: none; }
+.club-chat-box {
+  background: rgba(10, 14, 28, 0.72); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px; padding: 10px; height: 190px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px;
+}
+.club-msg { font-size: 12px; line-height: 1.4; padding: 6px 9px; border-radius: 9px; background: rgba(255,255,255,0.06); }
+.club-msg.mine { background: rgba(255, 212, 38, 0.14); border: 1px solid rgba(255, 212, 38, 0.35); }
+.club-msg.sys { background: rgba(56, 189, 248, 0.12); color: #bae6fd; font-weight: 700; text-align: center; }
+.club-code-badge {
+  display: inline-block; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+  background: rgba(255,212,38,0.15); border: 1px solid rgba(255,212,38,0.45);
+  color: #ffd426; font-weight: 800; font-size: 12px; letter-spacing: 0.6px;
+}
 
 .row-main {
   display: flex;
@@ -977,6 +1010,7 @@ canvas#court {
         <button class="hub-tab active" data-tab="play">🏓 경기</button>
         <button class="hub-tab" data-tab="rank">🏆 랭킹</button>
         <button class="hub-tab" data-tab="online">⚔️ 대전</button>
+        <button class="hub-tab" data-tab="club">👥 클럽</button>
         <button class="hub-tab" data-tab="shop">🛒 상점</button>
       </div>
 
@@ -991,6 +1025,10 @@ canvas#court {
           <button class="choice-btn" data-mode="rally">
             <span>🔥 무한 랠리</span>
             <small>최고 랠리 기록 도전</small>
+          </button>
+          <button class="choice-btn" data-mode="training" style="grid-column:span 2;">
+            <span>🎯 링 색 훈련 모드</span>
+            <small>링 색 보고 포/백 선택 · 반반 링은 아무쪽 · +XP & 스킬 레벨업!</small>
           </button>
         </div>
 
@@ -1064,6 +1102,51 @@ canvas#court {
         </div>
       </div>
 
+      <!-- Tab: Club (Clan) -->
+      <div class="tab-panel" id="tab-club">
+        <div id="clubOutBox">
+          <div class="duel-box">
+            <div class="section-label">초대코드로 클럽 가입</div>
+            <div class="input-row">
+              <input class="text-input" id="clubCodeInput" placeholder="초대코드 6자리 (예: 2WFC3T)" maxlength="8">
+              <button class="mini-btn gold" id="btnJoinClub">가입</button>
+            </div>
+          </div>
+          <div class="duel-box">
+            <div class="section-label">새 클럽 만들기</div>
+            <div class="input-row">
+              <input class="text-input" id="clubNameInput" placeholder="클럽 이름 (예: KR JP Rally)" maxlength="18">
+              <button class="mini-btn" id="btnCreateClub" style="background:var(--accent);color:#090d1a;font-weight:800;">생성</button>
+            </div>
+          </div>
+          <div class="section-label">전체 클럽 목록</div>
+          <div class="list-stack" id="clubList"></div>
+        </div>
+        <div id="clubInBox" class="hidden">
+          <div class="duel-box" style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div id="myClubName" style="font-size:16px;font-weight:900;color:#fff;">클럽</div>
+                <div id="myClubMeta" style="font-size:12px;color:var(--muted);">멤버 1명 · 총 XP 0</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="club-code-badge" id="myClubCodeBadge" title="클릭해서 초대코드 복사">CODE: ------</span>
+                <button class="mini-btn" id="btnLeaveClub" style="background:rgba(255,77,94,0.18);color:#ff8a96;">탈퇴</button>
+              </div>
+            </div>
+          </div>
+          <div class="section-label">클럽 채팅</div>
+          <div class="club-chat-box" id="clubChatBox"></div>
+          <div class="input-row">
+            <input class="text-input" id="clubChatInput" placeholder="클럽원에게 한마디..." maxlength="160">
+            <button class="mini-btn gold" id="btnSendClubChat">전송</button>
+          </div>
+          <div class="section-label" style="margin-top:10px;">클럽 멤버</div>
+          <div class="list-stack" id="clubMemberList"></div>
+        </div>
+        <div id="clubErrText" style="font-size:12px;font-weight:700;color:var(--danger);margin-top:6px;text-align:center;"></div>
+      </div>
+
       <!-- Tab: Shop -->
       <div class="tab-panel" id="tab-shop">
         <div class="section-label">장비 상점 (코인으로 구매 · 즉시 장착)</div>
@@ -1082,6 +1165,30 @@ canvas#court {
       <button class="secondary-btn" id="btnOpenMenu">허브(랭킹·상점·난이도)</button>
     </div>
   </div>
+
+  <!-- Training Mode HUD -->
+  <div class="train-hud hidden" id="trainingHud">
+    <div class="train-skills-row">
+      <div class="train-skill-pill">
+        <div>🔴 포핸드 <span id="trFhLv">Lv.1</span> <small id="trFhXp" style="color:#fca5a5;">0/100</small></div>
+        <div class="train-skill-bar"><div class="train-skill-fill" id="trFhBar" style="background:#ef4444;"></div></div>
+      </div>
+      <div class="train-skill-pill">
+        <div>🔵 백핸드 <span id="trBhLv">Lv.1</span> <small id="trBhXp" style="color:#93c5fd;">0/100</small></div>
+        <div class="train-skill-bar"><div class="train-skill-fill" id="trBhBar" style="background:#3b82f6;"></div></div>
+      </div>
+      <div class="train-skill-pill">
+        <div>🟣 스핀 <span id="trSpLv">Lv.1</span> <small id="trSpXp" style="color:#d8b4fe;">0/100</small></div>
+        <div class="train-skill-bar"><div class="train-skill-fill" id="trSpBar" style="background:#a855f7;"></div></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;font-size:13px;font-weight:900;color:#ffd426;background:rgba(12,16,32,0.82);padding:4px 14px;border-radius:999px;border:1px solid rgba(255,212,38,0.35);">
+      <span id="trTimer">⏱ 45.0s</span>
+      <span id="trCombo">🔥 0 COMBO</span>
+      <span id="trHits">🎯 0 HIT</span>
+    </div>
+  </div>
+  <div class="train-guide hidden" id="trainingGuide">🔴 빨강 링=포핸드(오른쪽) · 🔵 파랑 링=백핸드(왼쪽) · 🔴🔵 반반 링=아무쪽!</div>
 
   <!-- Result Overlay -->
   <div class="overlay hidden" id="resultOverlay">
@@ -1163,6 +1270,47 @@ canvas#court {
   let mode = localStorage.getItem('rally_mode') || 'match';
   let diff = localStorage.getItem('rally_diff') || 'impossible';
   if (!DIFFS[diff]) diff = 'impossible';
+
+  // Training mode state
+  let trainTimeLeft = 45.0;
+  let trainHits = 0;
+  let trainCombo = 0;
+  let trainMaxCombo = 0;
+  let trainFhXp = 0;
+  let trainBhXp = 0;
+  let trainSpinXp = 0;
+
+  function updateTrainingHUD() {
+    const hud = document.getElementById('trainingHud');
+    const guide = document.getElementById('trainingGuide');
+    const on = mode === 'training' && state !== 'menu' && state !== 'over';
+    if (hud) hud.classList.toggle('hidden', !on);
+    if (guide) guide.classList.toggle('hidden', !on);
+    if (!on) return;
+    const sk = (myProfile && myProfile.skills) || { forehand: { xp: 0, lv: 1 }, backhand: { xp: 0, lv: 1 }, spin: { xp: 0, lv: 1 } };
+    const fhTot = (sk.forehand?.xp || 0) + trainFhXp;
+    const bhTot = (sk.backhand?.xp || 0) + trainBhXp;
+    const spTot = (sk.spin?.xp || 0) + trainSpinXp;
+    const setSkill = (prefix, tot) => {
+      const lv = 1 + Math.floor(tot / 100);
+      const cur = tot % 100;
+      const lvEl = document.getElementById(prefix + 'Lv');
+      const xpEl = document.getElementById(prefix + 'Xp');
+      const barEl = document.getElementById(prefix + 'Bar');
+      if (lvEl) lvEl.textContent = 'Lv.' + lv;
+      if (xpEl) xpEl.textContent = cur + '/100';
+      if (barEl) barEl.style.width = cur + '%';
+    };
+    setSkill('trFh', fhTot);
+    setSkill('trBh', bhTot);
+    setSkill('trSp', spTot);
+    const tEl = document.getElementById('trTimer');
+    const cEl = document.getElementById('trCombo');
+    const hEl = document.getElementById('trHits');
+    if (tEl) tEl.textContent = '⏱ ' + Math.max(0, trainTimeLeft).toFixed(1) + 's';
+    if (cEl) cEl.textContent = '🔥 ' + trainCombo + ' COMBO';
+    if (hEl) hEl.textContent = '🎯 ' + trainHits + ' HIT';
+  }
 
   // --- Static Web Build: embedded shop catalog (same items as the Pickle mini-app backend) ---
   const EMBEDDED_SHOP = [
@@ -1900,7 +2048,9 @@ canvas#court {
   function startNewGame() {
     rally = 0; maxRallyInMatch = 0; perfectCount = 0;
     scoreMe = 0; scoreAi = 0; setsMeVal = 0; setsAiVal = 0;
-    server = isPvpDuel ? (pvpRole === 'host' ? 'me' : 'ai') : 'me';
+    trainTimeLeft = 45.0; trainHits = 0; trainCombo = 0; trainMaxCombo = 0;
+    trainFhXp = 0; trainBhXp = 0; trainSpinXp = 0;
+    server = mode === 'training' ? 'ai' : (isPvpDuel ? (pvpRole === 'host' ? 'me' : 'ai') : 'me');
     pvpShotSeq = 0; lastOppShotSeq = 0; lastPointSeq = 0; pvpOppTargetX = 0;
     player.x = 0; player.targetX = 0; player.stamina = 100;
     ai.x = 0;
@@ -1909,6 +2059,7 @@ canvas#court {
     resultOverlay.classList.add('hidden');
     prepareServe();
     updateHUD();
+    updateTrainingHUD();
   }
 
   function prepareServe() {
@@ -2197,6 +2348,17 @@ canvas#court {
 
   function awardPoint(winner, reason) {
     if (state !== 'playing') return;
+    if (mode === 'training') {
+      state = 'point_pause';
+      pointPauseTimer = 0.42;
+      if (winner === 'ai') {
+        trainCombo = 0;
+        addPopup(ball.x, 0.35, Math.max(-1.2, Math.min(1.2, ball.z)), 'NEXT!', '#93c5fd');
+      }
+      server = 'ai';
+      updateTrainingHUD();
+      return;
+    }
     state = 'point_pause';
     pointPauseTimer = 0.80;
     sfxPoint(winner === 'me');
@@ -2334,6 +2496,40 @@ canvas#court {
       document.getElementById('resXp').textContent = '+0';
       document.getElementById('resCoins').textContent = '+0';
     }
+  }
+
+  async function finishTraining() {
+    state = 'over';
+    updateTrainingHUD();
+    document.getElementById('newBestTag').classList.toggle('hidden', trainMaxCombo < 10);
+    document.getElementById('resultTitle').textContent = 'TRAINING COMPLETE! 🎯';
+    document.getElementById('resultSub').textContent = `타격 ${trainHits}회 · 최대 ${trainMaxCombo} 콤보`;
+    document.getElementById('resMaxRally').textContent = trainMaxCombo;
+    document.getElementById('resXp').textContent = '...';
+    document.getElementById('resCoins').textContent = '...';
+    resultOverlay.classList.remove('hidden');
+    try {
+      const res = await apiJson('api/training', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hits: trainHits,
+          max_combo: trainMaxCombo,
+          fh_xp: trainFhXp,
+          bh_xp: trainBhXp,
+          spin_xp: trainSpinXp
+        })
+      });
+      if (res && res.ok && res.data) {
+        if (res.data.player) myProfile = res.data.player;
+        if (res.data.leaderboard) leaderboard = res.data.leaderboard;
+        if (res.data.reward) {
+          document.getElementById('resXp').textContent = '+' + res.data.reward.xp;
+          document.getElementById('resCoins').textContent = '+' + res.data.reward.coins;
+        }
+        renderHubData();
+      }
+    } catch (_) {}
   }
 
   // --- Player Shot Execution ---
@@ -2481,6 +2677,28 @@ canvas#court {
 
     rally++;
     bumpRallyUI();
+    if (mode === 'training') {
+      const rt = ball.ringType || 'both';
+      const okRing = rt === 'both' || (rt === 'fh' && isFore) || (rt === 'bh' && !isFore);
+      if (okRing) {
+        trainHits++;
+        trainCombo++;
+        if (trainCombo > trainMaxCombo) trainMaxCombo = trainCombo;
+        let xpAdd = rt === 'both' ? 8 : 5;
+        if (isFore) trainFhXp += xpAdd;
+        else trainBhXp += xpAdd;
+        if (kind === 'sidespin' || kind === 'chop') {
+          trainSpinXp += 3;
+          xpAdd += 3;
+        }
+        addPopup(ball.x, ball.y + 0.34, ball.z, `+${xpAdd} XP`, rt === 'both' ? '#ffd426' : (isFore ? '#ef4444' : '#3b82f6'));
+      } else {
+        trainCombo = 0;
+        addPopup(ball.x, ball.y + 0.34, ball.z, 'WRONG RING!', '#94a3b8');
+      }
+      ball.ringType = null;
+      updateTrainingHUD();
+    }
     shake = techName === 'SMASH!!' ? 6 : kind === 'drive' ? 4 : 1.5;
     sfxHit(kind === 'sidespin' ? 'drive' : kind);
     addRing(ball.x, ball.y, ball.z, shotColor === '#ffffff' ? timingColor : shotColor, techName === 'SMASH!!' ? 0.34 : 0.22);
@@ -2580,6 +2798,12 @@ canvas#court {
     ball.color = (kind === 'smash' || kind === 'drive') ? '#ff4d5e' : kind === 'flick' ? '#c084fc' : kind === 'chop' ? '#38bdf8' : (getEquippedItem('ball')?.color || '#ffffff');
     ball.lastHitter = 'ai';
     ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
+    if (mode === 'training') {
+      const r = Math.random();
+      ball.ringType = r < 0.38 ? 'fh' : r < 0.76 ? 'bh' : 'both';
+    } else {
+      ball.ringType = null;
+    }
 
     ai.swingTimer = 0.22;
     ai.swingType = ball.x >= ai.x ? 'fore' : 'back';
@@ -2590,6 +2814,15 @@ canvas#court {
 
   // --- Physics Step ---
   function updatePhysics(dt) {
+    if (mode === 'training' && (state === 'playing' || state === 'serve_wait' || state === 'serve_toss' || state === 'point_pause')) {
+      trainTimeLeft -= dt;
+      updateTrainingHUD();
+      if (trainTimeLeft <= 0) {
+        trainTimeLeft = 0;
+        finishTraining();
+        return;
+      }
+    }
     if (shotBadgeTimer > 0) {
       shotBadgeTimer -= dt;
       if (shotBadgeTimer <= 0) shotBadge.classList.remove('show');
@@ -2869,6 +3102,22 @@ canvas#court {
 
     const bp = project(ball.x, ball.y, ball.z);
     const br = Math.max(3.5, bp.s * 0.028);
+    if (mode === 'training' && ball.lastHitter === 'ai' && ball.ringType) {
+      const rr = br * 2.15;
+      ctx.lineWidth = 3.5;
+      if (ball.ringType === 'fh') {
+        ctx.strokeStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(bp.x, bp.y, rr, 0, Math.PI * 2); ctx.stroke();
+      } else if (ball.ringType === 'bh') {
+        ctx.strokeStyle = '#3b82f6';
+        ctx.beginPath(); ctx.arc(bp.x, bp.y, rr, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#3b82f6';
+        ctx.beginPath(); ctx.arc(bp.x, bp.y, rr, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+        ctx.strokeStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(bp.x, bp.y, rr, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
+      }
+    }
     ctx.fillStyle = ball.color;
     ctx.beginPath(); ctx.arc(bp.x, bp.y, br, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1; ctx.stroke();
@@ -3098,11 +3347,181 @@ canvas#court {
     });
   });
 
+  // --- Club (Clan) UI & Polling ---
+  let clubPollTimer = null;
+  let clubState = { clubs: [], my_club: null, messages: [] };
+
+  function renderClubTab() {
+    const outBox = document.getElementById('clubOutBox');
+    const inBox = document.getElementById('clubInBox');
+    const errEl = document.getElementById('clubErrText');
+    if (errEl) errEl.textContent = '';
+    const mc = clubState.my_club;
+    if (mc) {
+      outBox.classList.add('hidden');
+      inBox.classList.remove('hidden');
+      document.getElementById('myClubName').textContent = '🛡️ ' + mc.name;
+      const mCount = Array.isArray(mc.members) ? mc.members.length : 1;
+      document.getElementById('myClubMeta').textContent = `멤버 ${mCount}명 · 클럽 총 XP ${(mc.total_xp || 0).toLocaleString()}`;
+      document.getElementById('myClubCodeBadge').textContent = 'CODE: ' + mc.code;
+      document.getElementById('myClubCodeBadge').dataset.code = mc.code;
+
+      const chatBox = document.getElementById('clubChatBox');
+      const msgs = clubState.messages || [];
+      chatBox.innerHTML = msgs.length
+        ? msgs.map(m => {
+            const cls = m.user_id === 'system' ? 'sys' : (myProfile && m.user_id === myProfile.user_id ? 'mine' : '');
+            const who = m.user_id === 'system' ? '' : `<strong style="color:#ffd426;">${escapeHtml(m.nickname)}</strong> `;
+            return `<div class="club-msg ${cls}">${who}${escapeHtml(m.text)}</div>`;
+          }).join('')
+        : '<div style="color:var(--muted);font-size:12px;text-align:center;margin:auto;">첫 클럽 인사를 남겨보세요!</div>';
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      const memList = document.getElementById('clubMemberList');
+      memList.innerHTML = (mc.members || []).map(m => `
+        <div class="list-row ${myProfile && m.user_id === myProfile.user_id ? 'me' : ''}">
+          <div class="row-main"><span class="row-name">${escapeHtml(m.nickname)}</span></div>
+          <div class="row-right">${(m.xp || 0).toLocaleString()} XP</div>
+        </div>
+      `).join('');
+    } else {
+      inBox.classList.add('hidden');
+      outBox.classList.remove('hidden');
+      const listEl = document.getElementById('clubList');
+      const clubs = clubState.clubs || [];
+      listEl.innerHTML = clubs.length
+        ? clubs.map(c => `
+            <div class="list-row">
+              <div class="row-main">
+                <div>
+                  <div class="row-name">🛡️ ${escapeHtml(c.name)}</div>
+                  <div class="row-sub">멤버 ${c.member_count}명 · 코드 ${escapeHtml(c.code)}</div>
+                </div>
+              </div>
+              <div class="row-right">
+                <span style="margin-right:6px;">${(c.total_xp || 0).toLocaleString()} XP</span>
+                <button class="mini-btn gold" data-join-club="${escapeHtml(c.id)}">가입</button>
+              </div>
+            </div>
+          `).join('')
+        : '<div style="color:var(--muted);font-size:12px;text-align:center;padding:12px;">아직 생성된 클럽이 없어요. 첫 클럽을 만들어 보세요!</div>';
+    }
+  }
+
+  async function loadClubData() {
+    const res = await apiJson('api/club');
+    if (res && res.ok && res.data) {
+      clubState = res.data;
+      if (res.data.player) myProfile = res.data.player;
+      renderClubTab();
+    }
+  }
+
+  document.getElementById('btnCreateClub').addEventListener('click', async () => {
+    const name = document.getElementById('clubNameInput').value.trim();
+    const errEl = document.getElementById('clubErrText');
+    const res = await apiJson('api/club', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'create', name })
+    });
+    if (res && res.ok && res.data) {
+      clubState = res.data;
+      if (res.data.player) myProfile = res.data.player;
+      document.getElementById('clubNameInput').value = '';
+      renderClubTab();
+    } else if (res && res.data && res.data.error) {
+      errEl.textContent = res.data.error;
+    }
+  });
+
+  document.getElementById('btnJoinClub').addEventListener('click', async () => {
+    const code = document.getElementById('clubCodeInput').value.trim();
+    const errEl = document.getElementById('clubErrText');
+    const res = await apiJson('api/club', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'join', code })
+    });
+    if (res && res.ok && res.data) {
+      clubState = res.data;
+      if (res.data.player) myProfile = res.data.player;
+      document.getElementById('clubCodeInput').value = '';
+      renderClubTab();
+    } else if (res && res.data && res.data.error) {
+      errEl.textContent = res.data.error;
+    }
+  });
+
+  document.getElementById('clubList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-join-club]');
+    if (!btn) return;
+    const res = await apiJson('api/club', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'join', club_id: btn.dataset.joinClub })
+    });
+    if (res && res.ok && res.data) {
+      clubState = res.data;
+      if (res.data.player) myProfile = res.data.player;
+      renderClubTab();
+    }
+  });
+
+  document.getElementById('btnLeaveClub').addEventListener('click', async () => {
+    const res = await apiJson('api/club', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'leave' })
+    });
+    if (res && res.ok && res.data) {
+      clubState = res.data;
+      if (res.data.player) myProfile = res.data.player;
+      renderClubTab();
+    }
+  });
+
+  async function sendClubChat() {
+    const inp = document.getElementById('clubChatInput');
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = '';
+    const res = await apiJson('api/club', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'chat', text })
+    });
+    if (res && res.ok && res.data) {
+      clubState.messages = res.data.messages || [];
+      if (res.data.my_club) clubState.my_club = res.data.my_club;
+      renderClubTab();
+    }
+  }
+  document.getElementById('btnSendClubChat').addEventListener('click', sendClubChat);
+  document.getElementById('clubChatInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendClubChat();
+  });
+  document.getElementById('myClubCodeBadge').addEventListener('click', () => {
+    const code = document.getElementById('myClubCodeBadge').dataset.code || '';
+    if (code && navigator.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => {});
+      document.getElementById('myClubCodeBadge').textContent = '복사됨! ' + code;
+      setTimeout(() => { document.getElementById('myClubCodeBadge').textContent = 'CODE: ' + code; }, 1200);
+    }
+  });
+
   // --- Hub Events ---
   document.querySelectorAll('.hub-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.hub-tab').forEach(t => t.classList.toggle('active', t === tab));
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab.dataset.tab));
+      if (clubPollTimer) { clearInterval(clubPollTimer); clubPollTimer = null; }
+      if (tab.dataset.tab === 'club') {
+        loadClubData();
+        clubPollTimer = setInterval(() => {
+          if (!menuOverlay.classList.contains('hidden')) loadClubData();
+        }, 5000);
+      }
     });
   });
 
