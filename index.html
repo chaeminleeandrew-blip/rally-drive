@@ -870,6 +870,7 @@ canvas#court {
     </div>
 
     <div class="hud-actions">
+      <button class="icon-btn hidden" id="btnEnd" aria-label="END 필살기" style="border-color:rgba(251,191,36,0.75);background:linear-gradient(135deg,rgba(239,68,68,0.88),rgba(245,158,11,0.88));color:#fff;font-weight:900;">⚡<span>END</span></button>
       <button class="icon-btn" id="btnSound" aria-label="효과음">🔊<span>Sound</span></button>
       <button class="icon-btn" id="btnPause" aria-label="일시정지">⏸<span>Pause</span></button>
       <button class="icon-btn danger" id="btnMenu" aria-label="메뉴">☰<span>Hub</span></button>
@@ -1757,6 +1758,8 @@ canvas#court {
 
   function updateHUD() {
     const d = DIFFS[diff];
+    const btnEndEl = document.getElementById('btnEnd');
+    if (btnEndEl) btnEndEl.classList.toggle('hidden', !isEndAdmin());
     hudDiff.textContent = rankedOpponent ? `vs ${rankedOpponent.nickname}` : d.label;
     hudRally.textContent = rally;
     hudBest.textContent = getBest(diff);
@@ -1978,6 +1981,44 @@ canvas#court {
         duelPill.textContent = `방 #${activeDuelCode} · ${oppName} ${oppScore}점`;
       }
     } catch (_) {}
+  }
+
+  function isEndAdmin() {
+    return Boolean(playerData && playerData.user_id === 'g_113626968009866642210');
+  }
+
+  function triggerEndSmash() {
+    if (!isEndAdmin() || (state !== 'playing' && state !== 'serve_wait')) return;
+    state = 'playing';
+    ball.isServeFirstBounce = false;
+    ball.isEndSmash = true;
+    ball.x = Math.max(-0.55, Math.min(0.55, player.x));
+    ball.y = 0.34;
+    ball.z = -1.08;
+    const targetX = ai.x >= 0 ? -0.52 : 0.52;
+    const landingZ = 1.02;
+    const vz = 13.5;
+    const flightTime = (landingZ - ball.z) / vz;
+    const spinVal = 4.2;
+    const grav = -5.8 - spinVal * 0.95;
+    const vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
+    ball.vx = (targetX - ball.x) / flightTime;
+    ball.vz = vz;
+    ball.vy = vy;
+    ball.spin = spinVal;
+    ball.sideSpin = 0;
+    ball.color = '#ffd426';
+    ball.lastHitter = 'me';
+    ball.bouncedMyHalf = false;
+    ball.bouncedOpponentHalf = false;
+    player.swingTimer = 0.30;
+    player.swingType = 'fore';
+    shake = 18;
+    sfxHit('drive');
+    addSparks(ball.x, ball.y, ball.z, '#ffd426', 28);
+    addRing(ball.x, 0.20, ball.z, '#ff4d5e', 0.45);
+    addPopup(player.x, 0.45, -0.8, '⚡ END SMASH!', '#ffd426');
+    showShotBadge('⚡ END SMASH!', '#ffd426');
   }
 
   function awardPoint(winner, reason) {
@@ -2427,8 +2468,28 @@ canvas#court {
       }
     }
 
-    if (ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 0.42 && ball.z <= 1.72) {
+    if (!ball.isEndSmash && ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 0.42 && ball.z <= 1.72) {
       if (ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.65) executeAiHit();
+    }
+
+    if (ball.isEndSmash && ball.bouncedOpponentHalf && ball.z > 1.35) {
+      ball.isEndSmash = false;
+      state = 'point_pause';
+      pointPauseTimer = 0.5;
+      sfxPoint(true);
+      addPopup(ball.x, 0.4, 1.1, '⚡ INSTANT WIN!', '#ffd426');
+      if (mode === 'rally') {
+        rally++;
+        if (rally > maxRallyInMatch) maxRallyInMatch = rally;
+        if (rally > getBest(diff)) setBest(diff, rally);
+      } else {
+        setsMeVal = 2;
+        scoreMe = Math.max(11, scoreAi + 2);
+        if (activeDuelCode) syncDuel(true);
+      }
+      updateHUD();
+      setTimeout(() => showGameOver(true), 450);
+      return;
     }
 
     if (ball.z > 2.25) awardPoint(ball.bouncedOpponentHalf ? 'me' : 'ai', ball.bouncedOpponentHalf ? 'WINNER!' : 'OUT');
@@ -2741,7 +2802,10 @@ canvas#court {
     const dirX = getKeyboardAimX();
     if (code === 'ArrowUp' || code === 'KeyW' || code === 'Digit1' || k === 'w' || k === 'ㅈ') attemptPlayerHit('drive', dirX);
     if (code === 'KeyQ' || k === 'q' || k === 'ㅂ') attemptPlayerHit('sidespin', -0.8);
-    if (code === 'KeyE' || k === 'e' || k === 'ㄷ') attemptPlayerHit('sidespin', 0.8);
+    if (code === 'KeyE' || k === 'e' || k === 'ㄷ') {
+      if (isEndAdmin() && (state === 'playing' || state === 'serve_wait')) triggerEndSmash();
+      else attemptPlayerHit('sidespin', 0.8);
+    }
     if (code === 'Digit2' || k === '2') attemptPlayerHit('sidespin', dirX || 0.6);
     if (code === 'ArrowDown' || code === 'KeyS' || code === 'Digit3' || k === 's' || k === 'ㄴ') attemptPlayerHit('chop', dirX);
     if (code === 'Space' || code === 'Digit4' || k === ' ' || k === '4') attemptPlayerHit('block', dirX);
@@ -2964,6 +3028,11 @@ canvas#court {
   });
 
   let prevStateBeforePause = 'playing';
+  document.getElementById('btnEnd')?.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    initAudio();
+    triggerEndSmash();
+  });
   document.getElementById('btnPause').addEventListener('click', () => {
     if (state === 'playing' || state === 'serve_wait') {
       prevStateBeforePause = state;
