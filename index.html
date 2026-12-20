@@ -1127,10 +1127,10 @@ canvas#court {
 
   // --- Difficulties & Backend State ---
   const DIFFS = {
-    easy:       { label: 'Easy',       speed: 1.02, aiSpeed: 2.30, aiSpread: 0.54, aiErr: 0.05,  aiDrive: 0.14 },
-    normal:     { label: 'Normal',     speed: 1.25, aiSpeed: 3.40, aiSpread: 0.70, aiErr: 0.015, aiDrive: 0.25 },
-    hard:       { label: 'Hard',       speed: 1.50, aiSpeed: 5.20, aiSpread: 0.84, aiErr: 0.003, aiDrive: 0.38 },
-    impossible: { label: 'Impossible', speed: 1.75, aiSpeed: 8.50, aiSpread: 0.94, aiErr: 0.00,  aiDrive: 0.48 }
+    easy:       { label: 'Easy',       speed: 1.04, aiSpeed: 2.50, aiSpread: 0.56, aiErr: 0.05,  aiDrive: 0.16 },
+    normal:     { label: 'Normal',     speed: 1.32, aiSpeed: 4.10, aiSpread: 0.74, aiErr: 0.012, aiDrive: 0.34 },
+    hard:       { label: 'Hard',       speed: 1.56, aiSpeed: 6.40, aiSpread: 0.88, aiErr: 0.002, aiDrive: 0.48 },
+    impossible: { label: 'Impossible', speed: 1.82, aiSpeed: 9.80, aiSpread: 0.96, aiErr: 0.00,  aiDrive: 0.62 }
   };
 
   let mode = localStorage.getItem('rally_mode') || 'match';
@@ -1912,24 +1912,51 @@ canvas#court {
       addPopup(ball.x, 0.34, ball.z, label, color);
       showShotBadge(label, color);
     } else {
-      const targetX = (Math.random() * 2 - 1) * Math.min(0.58, d.aiSpread * 0.65);
-      const vz = -(2.75 + d.speed * 0.32);
-      const grav = -5.8 - 0.6 * 0.95;
-      const sideSpin = (Math.random() - 0.5) * 0.8 * d.speed;
+      const rServe = Math.random();
+      let targetX = (Math.random() * 2 - 1) * Math.min(0.58, d.aiSpread * 0.66);
+      let vz = -(2.75 + d.speed * 0.32);
+      let spin = 0.6, sideSpin = 0, landingZ = -0.88, serveLabel = 'PRO SERVE';
+      if (rServe < 0.40) {
+        // Short heavy backspin serve to force passive push/flick
+        vz = -(2.28 + d.speed * 0.20);
+        spin = -1.65;
+        sideSpin = (Math.random() - 0.5) * 0.7;
+        landingZ = -0.50;
+        targetX = (Math.random() * 2 - 1) * 0.36;
+        serveLabel = 'SHORT BACKSPIN';
+      } else if (rServe < 0.70) {
+        // Deceptive sidespin curve serve
+        vz = -(2.55 + d.speed * 0.24);
+        spin = 0.8;
+        sideSpin = (Math.random() > 0.5 ? 1 : -1) * (3.2 + d.speed * 0.45);
+        landingZ = -0.76;
+        serveLabel = 'SIDESPIN SERVE';
+      } else {
+        // Surprise fast long serve to corner
+        vz = -(3.28 + d.speed * 0.36);
+        spin = 1.65;
+        sideSpin = (Math.random() - 0.5) * 1.1;
+        landingZ = -1.16;
+        targetX = (Math.random() > 0.5 ? 1 : -1) * Math.min(0.58, 0.44 * d.aiSpread);
+        serveLabel = 'FAST LONG SERVE!';
+      }
+      const grav = -5.8 - spin * 0.95;
       const bounce1Z = Math.min(ball.z - 0.25, 0.68);
       const t1 = Math.max(0.10, Math.abs((bounce1Z - ball.z) / vz));
       const vy1 = (0.025 - ball.y - 0.5 * grav * t1 * t1) / t1;
-      const vzAfter = vz * 1.05;
-      const t2 = Math.max(0.22, Math.abs((-0.88 - bounce1Z) / vzAfter));
+      const vzAfter = vz * (spin > 0 ? 1.05 : 0.82);
+      const t2 = Math.max(0.22, Math.abs((landingZ - bounce1Z) / vzAfter));
       const totalT = t1 + t2;
       ball.vx = (targetX - ball.x - 0.5 * (sideSpin * 1.45) * totalT * totalT - (sideSpin * 0.42) * t2) / totalT;
-      ball.vy = vy1; ball.vz = vz; ball.spin = 0.6;
+      ball.vy = vy1; ball.vz = vz; ball.spin = spin;
       ball.sideSpin = sideSpin;
-      ball.serveLandingZ = -0.88;
-      ball.color = baseBallCol; ball.lastHitter = 'ai';
+      ball.serveLandingZ = landingZ;
+      ball.color = spin < 0 ? '#38bdf8' : Math.abs(sideSpin) > 2.2 ? '#c084fc' : baseBallCol;
+      ball.lastHitter = 'ai';
       ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
       ai.swingTimer = 0.22; ai.swingType = ai.x >= 0 ? 'fore' : 'back';
-      sfxHit('block');
+      sfxHit(spin < 0 ? 'chop' : 'drive');
+      addPopup(ai.x, 0.42, 1.32, serveLabel, '#ff9aa2');
     }
     updateHUD();
   }
@@ -2067,7 +2094,7 @@ canvas#court {
 
     const inZ = ball.z <= -0.68 && ball.z >= -1.78;
     const distX = Math.abs(ball.x - player.x);
-    if (!inZ || distX > 0.36) {
+    if (!inZ || distX > 0.33) {
       player.swingBuffer = 0.12;
       player.bufferedShot = { kind, dirX };
       return false;
@@ -2079,9 +2106,9 @@ canvas#court {
     const idealZ = -1.18;
     const zErr = Math.abs(ball.z - idealZ);
     let timing = 'GOOD', timingColor = '#38bdf8', speedMul = 1.0;
-    if (zErr < 0.22 && distX < 0.24) {
+    if (zErr < 0.18 && distX < 0.21) {
       timing = 'PERFECT!'; timingColor = '#ffd426'; speedMul = 1.15; perfectCount++;
-    } else if (zErr > 0.46) {
+    } else if (zErr > 0.44) {
       timing = 'LATE'; timingColor = '#fb923c'; speedMul = 0.88;
     }
 
@@ -2120,6 +2147,28 @@ canvas#court {
 
     const d = DIFFS[diff];
     const rallyAccel = 1 + Math.min(0.45, rally * 0.025);
+    const incomingBackspin = ball.spin < -0.7;
+    const incomingTopspin = ball.spin > 1.7;
+    player.gaveChance = (timing === 'LATE');
+
+    let netMargin = 0.03;
+    if (incomingBackspin && kind === 'block') {
+      // Passive block against heavy backspin drops low into the net or pops up weakly
+      landingZ = 0.34;
+      netMargin = timing === 'PERFECT!' ? 0.015 : -0.025;
+      if (timing !== 'PERFECT!') { techName = 'NET DROP!'; shotColor = '#fb923c'; }
+    } else if (incomingBackspin && kind === 'drive') {
+      techName = 'LOOP DRIVE!';
+      spinVal += 0.7;
+    } else if (incomingTopspin && kind === 'chop') {
+      // Chopping against heavy topspin pops up a high chance ball for AI
+      landingZ = 0.94;
+      netMargin = 0.14;
+      player.gaveChance = true;
+      techName = 'POP UP!';
+      shotColor = '#fb923c';
+    }
+
     const vz = baseZ * d.speed * speedMul * staminaFactor * rallyAccel;
     const aimTargetX = Math.max(-0.58, Math.min(0.58, player.x * 0.35 + dirX * 0.56));
     const safeLandingZ = Math.min(1.16, landingZ + (timing === 'LATE' ? 0.08 : 0));
@@ -2131,8 +2180,8 @@ canvas#court {
     const tNet = (0 - ball.z) / vz;
     if (tNet > 0 && tNet < flightTime) {
       const yNet = ball.y + vy * tNet + 0.5 * grav * tNet * tNet;
-      if (yNet < NET_H + 0.03) {
-        vy += ((NET_H + 0.03) - yNet) / tNet;
+      if (yNet < NET_H + netMargin) {
+        vy += ((NET_H + netMargin) - yNet) / tNet;
       }
     }
 
@@ -2164,22 +2213,46 @@ canvas#court {
     const rallyAccel = 1 + Math.min(0.45, rally * 0.025);
     const missRoll = Math.random();
     const driveRate = rankedOpponent ? rankedOpponent.bot_drive : d.aiDrive;
-    const isDrive = Math.random() < driveRate;
-    const kind = isDrive ? 'drive' : (Math.random() < 0.35 ? 'chop' : 'block');
+    const isShortBall = ball.z < 0.85;
+    const isChanceBall = Boolean(player.gaveChance) || ball.y > 0.34;
+    player.gaveChance = false;
 
+    let kind = 'block';
+    let aiTag = '';
+    if (isChanceBall) {
+      kind = 'smash';
+      aiTag = 'AI SMASH!';
+    } else if (isShortBall) {
+      kind = Math.random() < (diff === 'impossible' ? 0.72 : 0.52) ? 'flick' : 'chop';
+      aiTag = kind === 'flick' ? 'AI FLICK!' : 'AI DROP';
+    } else {
+      kind = Math.random() < driveRate ? 'drive' : (Math.random() < 0.30 ? 'chop' : 'block');
+    }
+
+    // Pro placement: wide open corner (55%), elbow/middle body attack (25%), or down-the-line (20%)
     const awaySign = player.x >= 0 ? -1 : 1;
-    const useAntiPos = Math.random() < (diff === 'impossible' ? 0.78 : diff === 'hard' ? 0.60 : 0.35);
-    let targetX = useAntiPos
-      ? awaySign * (0.35 + Math.random() * 0.36) * d.aiSpread
-      : (Math.random() * 2 - 1) * d.aiSpread * 0.78;
-    let landingZ = isDrive ? -1.02 : (Math.random() < 0.25 ? -0.55 : -0.84);
+    const placeRoll = Math.random();
+    let targetX;
+    if (isChanceBall || placeRoll < 0.55) {
+      targetX = awaySign * (0.44 + Math.random() * 0.22) * d.aiSpread;
+    } else if (placeRoll < 0.80) {
+      // Elbow / middle placement forces awkward forehand-backhand crossover
+      targetX = Math.max(-0.56, Math.min(0.56, player.x * 0.85 + (Math.random() - 0.5) * 0.14));
+    } else {
+      // Surprise down-the-line
+      targetX = (player.x >= 0 ? 1 : -1) * (0.38 + Math.random() * 0.20) * d.aiSpread;
+    }
+
+    let landingZ = kind === 'smash' ? -1.08 : kind === 'drive' ? -1.02 : kind === 'flick' ? -0.92 : (kind === 'chop' ? -0.50 : -0.82);
     if (missRoll < d.aiErr) targetX = (Math.random() > 0.5 ? 1 : -1) * (TW + 0.18);
 
-    const baseZ = isDrive ? -3.85 : kind === 'chop' ? -2.70 : -3.25;
+    const baseZ = kind === 'smash' ? -4.55 : kind === 'drive' ? -3.95 : kind === 'flick' ? -3.65 : kind === 'chop' ? -2.35 : -3.30;
     const vz = baseZ * d.speed * rallyAccel;
-    const flightTime = Math.max(0.20, Math.abs((landingZ - ball.z) / vz));
-    const spinVal = isDrive ? 2.1 : kind === 'chop' ? -1.8 : 0.45;
-    const sideSpinVal = isDrive ? (Math.random() - 0.5) * 1.5 * d.speed : (Math.random() - 0.5) * 0.7;
+    const flightTime = Math.max(0.18, Math.abs((landingZ - ball.z) / vz));
+    const spinVal = kind === 'smash' ? 1.8 : kind === 'drive' ? 2.4 : kind === 'flick' ? 1.6 : kind === 'chop' ? -1.75 : 0.5;
+    const sideSpinVal = kind === 'flick'
+      ? (awaySign * 3.4)
+      : (kind === 'drive' ? (Math.random() - 0.5) * 2.0 * d.speed : (Math.random() - 0.5) * 0.7);
     const grav = -5.8 - spinVal * 0.95;
 
     let vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
@@ -2195,14 +2268,15 @@ canvas#court {
     ball.vz = vz; ball.vy = vy;
     ball.spin = spinVal;
     ball.sideSpin = sideSpinVal;
-    ball.color = isDrive ? '#ff4d5e' : (getEquippedItem('ball')?.color || '#ffffff');
+    ball.color = (kind === 'smash' || kind === 'drive') ? '#ff4d5e' : kind === 'flick' ? '#c084fc' : kind === 'chop' ? '#38bdf8' : (getEquippedItem('ball')?.color || '#ffffff');
     ball.lastHitter = 'ai';
     ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
 
     ai.swingTimer = 0.22;
     ai.swingType = ball.x >= ai.x ? 'fore' : 'back';
-    sfxHit(kind);
-    addSparks(ball.x, ball.y, ball.z, '#ff9aa2', 6);
+    sfxHit(kind === 'smash' || kind === 'flick' ? 'drive' : kind);
+    addSparks(ball.x, ball.y, ball.z, '#ff9aa2', kind === 'smash' ? 12 : 6);
+    if (aiTag) addPopup(ai.x, 0.42, ai.z - 0.1, aiTag, kind === 'smash' ? '#ff4d5e' : '#c084fc');
   }
 
   // --- Physics Step ---
@@ -2284,6 +2358,8 @@ canvas#court {
     const maxStep = d.aiSpeed * dt;
     ai.x += Math.abs(dxAi) > maxStep ? Math.sign(dxAi) * maxStep : dxAi;
     ai.vx = (ai.x - ai.prevX) / Math.max(0.001, dt);
+    const aiTargetZ = (ball.vz > 0 && ball.z > 0 && ball.z < 0.92) ? Math.max(1.12, ball.z + 0.35) : 1.62;
+    ai.z += (aiTargetZ - ai.z) * Math.min(1, dt * 8);
 
     const grav = -5.8 - ball.spin * 0.95;
     ball.vy += grav * dt;
@@ -2336,8 +2412,8 @@ canvas#court {
       }
     }
 
-    if (ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 1.15 && ball.z <= 1.68) {
-      if (ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.56) executeAiHit();
+    if (ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 0.42 && ball.z <= 1.72) {
+      if (ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.65) executeAiHit();
     }
 
     if (ball.z > 2.25) awardPoint(ball.bouncedOpponentHalf ? 'me' : 'ai', ball.bouncedOpponentHalf ? 'WINNER!' : 'OUT');
