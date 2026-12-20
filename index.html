@@ -2108,8 +2108,8 @@ canvas#court {
       techName = 'SIDESPIN'; baseZ = 2.85 * stat.power; baseVy = 1.22; spinVal = 1.6 * stat.spin;
       sideSpinVal = (dirX >= 0 ? -4.8 : 4.8) * stat.spin; landingZ = 0.72; shotColor = '#c084fc'; stamCost = 9;
     } else if (kind === 'chop') {
-      techName = 'CHOP'; baseZ = 2.60; baseVy = 1.66; spinVal = -2.4 * stat.spin;
-      sideSpinVal = dirX * 0.5; landingZ = 0.70; shotColor = '#38bdf8'; stamCost = 4;
+      techName = 'CHOP'; baseZ = 2.05; baseVy = 1.32; spinVal = -1.6 * stat.spin;
+      sideSpinVal = dirX * 0.5; landingZ = 0.46; shotColor = '#38bdf8'; stamCost = 4;
     } else {
       techName = 'BLOCK'; baseZ = 3.05; baseVy = 1.24; spinVal = 0.35;
       landingZ = 0.85; shotColor = '#ffffff'; stamCost = -10;
@@ -2305,7 +2305,7 @@ canvas#court {
     if (ball.y <= 0.025 && ball.vy < 0) {
       if (Math.abs(ball.x) <= TW && Math.abs(ball.z) <= TL) {
         ball.y = 0.025;
-        ball.vz *= ball.spin > 0 ? 1.05 : 0.93;
+        ball.vz *= ball.spin > 0 ? 1.05 : 0.82;
         ball.vx += ball.sideSpin * 0.42;
         if (ball.isServeFirstBounce) {
           ball.isServeFirstBounce = false;
