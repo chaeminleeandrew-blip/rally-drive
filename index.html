@@ -1883,20 +1883,27 @@ canvas#court {
     const baseBallCol = eqBall ? eqBall.color : '#ffffff';
 
     if (who === 'me') {
-      const targetX = Math.max(-0.62, Math.min(0.62, aimX));
-      let vz = 3.1 * (0.92 + d.speed * 0.1);
-      let vy = -1.35;
-      let spin = 0.8, sideSpin = 0, label = 'SERVE', color = baseBallCol;
+      const targetX = Math.max(-0.56, Math.min(0.56, aimX));
+      let vz = 2.85 * (0.90 + d.speed * 0.08);
+      let spin = 0.8, sideSpin = 0, landingZ = 0.92, label = 'SERVE', color = baseBallCol;
       if (kind === 'drive') {
-        vz = 3.65 * (0.92 + d.speed * 0.1); spin = 2.2; label = 'FAST SERVE!'; color = '#ffd426';
+        vz = 3.35 * (0.90 + d.speed * 0.08); spin = 2.0; landingZ = 1.02; label = 'FAST SERVE!'; color = '#ffd426';
       } else if (kind === 'sidespin') {
-        vz = 3.05 * (0.92 + d.speed * 0.1); spin = 1.0; sideSpin = dirX >= 0 ? -2.2 : 2.2; label = 'SIDESPIN SERVE!'; color = '#c084fc';
+        vz = 2.80 * (0.90 + d.speed * 0.08); spin = 1.0; sideSpin = dirX >= 0 ? -1.8 : 1.8; landingZ = 0.90; label = 'SIDESPIN SERVE!'; color = '#c084fc';
       } else if (kind === 'chop') {
-        vz = 2.68 * (0.92 + d.speed * 0.1); vy = -1.12; spin = -1.6; label = 'SHORT BACKSPIN'; color = '#38bdf8';
+        vz = 2.35 * (0.90 + d.speed * 0.08); spin = -1.4; landingZ = 0.58; label = 'SHORT BACKSPIN'; color = '#38bdf8';
       }
-      const timeToNet = (0 - ball.z) / vz;
-      ball.vx = (targetX - ball.x) / (timeToNet * 1.9);
-      ball.vy = vy; ball.vz = vz; ball.spin = spin; ball.sideSpin = sideSpin;
+      const grav = -5.8 - spin * 0.95;
+      const bounce1Z = Math.max(ball.z + 0.25, -0.68);
+      const t1 = Math.max(0.10, (bounce1Z - ball.z) / vz);
+      const vy1 = (0.025 - ball.y - 0.5 * grav * t1 * t1) / t1;
+      const vzAfter = vz * (spin > 0 ? 1.05 : 0.93);
+      const t2 = Math.max(0.22, (landingZ - bounce1Z) / vzAfter);
+      const totalT = t1 + t2;
+      // Solve vx so ball lands near targetX after sideSpin curve (and bounce1 sideSpin kick)
+      ball.vx = (targetX - ball.x - 0.5 * (sideSpin * 1.15) * totalT * totalT - (sideSpin * 0.28) * t2) / totalT;
+      ball.vy = vy1; ball.vz = vz; ball.spin = spin; ball.sideSpin = sideSpin;
+      ball.serveLandingZ = landingZ;
       ball.color = color; ball.lastHitter = 'me';
       ball.bouncedMyHalf = false; ball.bouncedOpponentHalf = false;
       player.swingTimer = 0.22; player.swingType = player.x >= -0.05 ? 'fore' : 'back';
@@ -1905,12 +1912,20 @@ canvas#court {
       addPopup(ball.x, 0.34, ball.z, label, color);
       showShotBadge(label, color);
     } else {
-      const targetX = (Math.random() * 2 - 1) * d.aiSpread * 0.72;
-      const vz = -(2.85 + d.speed * 0.45);
-      const flight = Math.abs((-0.85 - ball.z) / vz);
-      ball.vx = (targetX - ball.x) / flight;
-      ball.vy = -1.30; ball.vz = vz; ball.spin = 0.6;
-      ball.sideSpin = (Math.random() - 0.5) * 1.0 * d.speed;
+      const targetX = (Math.random() * 2 - 1) * Math.min(0.58, d.aiSpread * 0.65);
+      const vz = -(2.75 + d.speed * 0.32);
+      const grav = -5.8 - 0.6 * 0.95;
+      const sideSpin = (Math.random() - 0.5) * 0.8 * d.speed;
+      const bounce1Z = Math.min(ball.z - 0.25, 0.68);
+      const t1 = Math.max(0.10, Math.abs((bounce1Z - ball.z) / vz));
+      const vy1 = (0.025 - ball.y - 0.5 * grav * t1 * t1) / t1;
+      const vzAfter = vz * 1.05;
+      const t2 = Math.max(0.22, Math.abs((-0.88 - bounce1Z) / vzAfter));
+      const totalT = t1 + t2;
+      ball.vx = (targetX - ball.x - 0.5 * (sideSpin * 1.15) * totalT * totalT - (sideSpin * 0.28) * t2) / totalT;
+      ball.vy = vy1; ball.vz = vz; ball.spin = 0.6;
+      ball.sideSpin = sideSpin;
+      ball.serveLandingZ = -0.88;
       ball.color = baseBallCol; ball.lastHitter = 'ai';
       ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
       ai.swingTimer = 0.22; ai.swingType = ai.x >= 0 ? 'fore' : 'back';
@@ -2106,11 +2121,23 @@ canvas#court {
     const d = DIFFS[diff];
     const rallyAccel = 1 + Math.min(0.45, rally * 0.025);
     const vz = baseZ * d.speed * speedMul * staminaFactor * rallyAccel;
-    const aimTargetX = Math.max(-0.66, Math.min(0.66, player.x * 0.35 + dirX * 0.65));
-    const flightTime = (landingZ - ball.z) / vz;
+    const aimTargetX = Math.max(-0.58, Math.min(0.58, player.x * 0.35 + dirX * 0.56));
+    const safeLandingZ = Math.min(1.16, landingZ + (timing === 'LATE' ? 0.08 : 0));
+    const flightTime = Math.max(0.20, (safeLandingZ - ball.z) / vz);
+    const grav = -5.8 - spinVal * 0.95;
 
-    ball.vx = (aimTargetX - ball.x) / Math.max(0.24, flightTime);
-    ball.vz = vz; ball.vy = baseVy; ball.spin = spinVal; ball.sideSpin = sideSpinVal;
+    // Solve exact initial vy to land at safeLandingZ, ensuring net clearance at z = 0
+    let vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
+    const tNet = (0 - ball.z) / vz;
+    if (tNet > 0 && tNet < flightTime) {
+      const yNet = ball.y + vy * tNet + 0.5 * grav * tNet * tNet;
+      if (yNet < NET_H + 0.03) {
+        vy += ((NET_H + 0.03) - yNet) / tNet;
+      }
+    }
+
+    ball.vx = (aimTargetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.15) * flightTime;
+    ball.vz = vz; ball.vy = vy; ball.spin = spinVal; ball.sideSpin = sideSpinVal;
     ball.color = shotColor === '#ffffff' ? (getEquippedItem('ball')?.color || '#ffffff') : shotColor;
     ball.lastHitter = 'me';
     ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
@@ -2150,12 +2177,24 @@ canvas#court {
 
     const baseZ = isDrive ? -3.85 : kind === 'chop' ? -2.70 : -3.25;
     const vz = baseZ * d.speed * rallyAccel;
-    const flightTime = Math.abs((landingZ - ball.z) / vz);
+    const flightTime = Math.max(0.20, Math.abs((landingZ - ball.z) / vz));
+    const spinVal = isDrive ? 2.1 : kind === 'chop' ? -1.8 : 0.45;
+    const sideSpinVal = isDrive ? (Math.random() - 0.5) * 1.5 * d.speed : (Math.random() - 0.5) * 0.7;
+    const grav = -5.8 - spinVal * 0.95;
 
-    ball.vx = (targetX - ball.x) / Math.max(0.20, flightTime);
-    ball.vz = vz; ball.vy = isDrive ? 0.98 : kind === 'chop' ? 1.54 : 1.20;
-    ball.spin = isDrive ? 2.1 : kind === 'chop' ? -1.8 : 0.45;
-    ball.sideSpin = isDrive ? (Math.random() - 0.5) * 1.8 * d.speed : (Math.random() - 0.5) * 0.8;
+    let vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
+    const tNet = Math.abs((0 - ball.z) / vz);
+    if (tNet > 0 && tNet < flightTime) {
+      const yNet = ball.y + vy * tNet + 0.5 * grav * tNet * tNet;
+      if (yNet < NET_H + 0.03) {
+        vy += ((NET_H + 0.03) - yNet) / tNet;
+      }
+    }
+
+    ball.vx = (targetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.15) * flightTime;
+    ball.vz = vz; ball.vy = vy;
+    ball.spin = spinVal;
+    ball.sideSpin = sideSpinVal;
     ball.color = isDrive ? '#ff4d5e' : (getEquippedItem('ball')?.color || '#ffffff');
     ball.lastHitter = 'ai';
     ball.bouncedOpponentHalf = false; ball.bouncedMyHalf = false;
@@ -2266,13 +2305,23 @@ canvas#court {
     if (ball.y <= 0.025 && ball.vy < 0) {
       if (Math.abs(ball.x) <= TW && Math.abs(ball.z) <= TL) {
         ball.y = 0.025;
+        ball.vz *= ball.spin > 0 ? 1.05 : 0.93;
+        ball.vx += ball.sideSpin * 0.28;
         if (ball.isServeFirstBounce) {
-          ball.vy = 1.65; ball.isServeFirstBounce = false;
+          ball.isServeFirstBounce = false;
+          const targetZ = ball.serveLandingZ ?? (ball.vz > 0 ? 0.92 : -0.88);
+          const t2 = Math.max(0.22, Math.abs((targetZ - ball.z) / ball.vz));
+          const grav2 = -5.8 - ball.spin * 0.95;
+          let vy2 = (0.025 - ball.y - 0.5 * grav2 * t2 * t2) / t2;
+          const tNet2 = Math.abs((0 - ball.z) / ball.vz);
+          if (tNet2 > 0 && tNet2 < t2) {
+            const yNet2 = ball.y + vy2 * tNet2 + 0.5 * grav2 * tNet2 * tNet2;
+            if (yNet2 < NET_H + 0.03) vy2 += ((NET_H + 0.03) - yNet2) / tNet2;
+          }
+          ball.vy = vy2;
         } else {
           ball.vy = Math.abs(ball.vy) * 0.84;
         }
-        ball.vz *= ball.spin > 0 ? 1.05 : 0.93;
-        ball.vx += ball.sideSpin * 0.28;
         sfxBounce();
         addRing(ball.x, 0.015, ball.z, 'rgba(255,255,255,0.85)', 0.16);
         addSparks(ball.x, 0.03, ball.z, 'rgba(255,255,255,0.75)', 3);
