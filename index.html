@@ -843,6 +843,13 @@ canvas#court {
 .auth-meta { flex: 1; min-width: 0; }
 .auth-name { font-size: 12px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .auth-email { font-size: 10px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#loginGateOverlay { z-index: 60; background: rgba(6, 9, 20, 0.92); backdrop-filter: blur(10px); }
+.login-gate-sheet { max-width: 380px; text-align: center; padding: 30px 24px; }
+.login-gate-title { font-size: 26px; font-weight: 900; letter-spacing: -0.02em; color: #f8fafc; margin-bottom: 8px; }
+.login-gate-sub { font-size: 13px; color: #94a3b8; line-height: 1.5; margin-bottom: 22px; }
+.login-gate-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 14px 18px; border-radius: 12px; background: #fff; color: #0f172a; font-size: 15px; font-weight: 800; text-decoration: none; box-shadow: 0 8px 24px rgba(0,0,0,0.35); transition: transform 0.12s ease; }
+.login-gate-btn:active { transform: scale(0.98); }
+.login-gate-btn .g-mark { width: 20px; height: 20px; border-radius: 50%; background: #4285F4; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 900; }
 </style>
 </head>
 <body>
@@ -918,6 +925,17 @@ canvas#court {
       <button class="skill-btn curve" data-skill="sidespin">⚡ 횡회전<small>Q / E · 치키타</small></button>
       <button class="skill-btn chop" data-skill="chop">❄️ 커트<small>S / ↓ · 수비</small></button>
       <button class="skill-btn block" data-skill="block">🛡️ 블록<small>Space · +10</small></button>
+    </div>
+  </div>
+
+  <!-- Login Gate Overlay (shown first when not signed in) -->
+  <div class="overlay hidden" id="loginGateOverlay">
+    <div class="sheet login-gate-sheet">
+      <div class="login-gate-title">🏓 RALLY DRIVE</div>
+      <div class="login-gate-sub">실시간 1:1 온라인 탁구 대전 &amp; 랭킹<br>Google 계정으로 로그인하고 경기를 시작하세요.</div>
+      <a class="login-gate-btn" id="btnGateGoogleLogin" href="api/auth/google" rel="nofollow">
+        <span class="g-mark">G</span> Google로 로그인
+      </a>
     </div>
   </div>
 
@@ -1378,6 +1396,8 @@ canvas#court {
   function renderAuth() {
     const loginBtn = document.getElementById('btnGoogleLogin');
     const userBox = document.getElementById('authUser');
+    const gate = document.getElementById('loginGateOverlay');
+    if (gate) gate.classList.toggle('hidden', !!myAccount);
     if (!loginBtn || !userBox) return;
     if (myAccount) {
       loginBtn.classList.add('hidden');
