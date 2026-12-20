@@ -729,6 +729,83 @@ canvas#court {
 }
 
 /* Static web build notices (ranking / online tabs) */
+  .auth-row {
+    display: flex;
+    justify-content: center;
+    margin: -2px 0 12px;
+  }
+  .google-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #1f2937;
+    font-weight: 800;
+    font-size: 13px;
+    text-decoration: none;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  }
+  .google-btn .g-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .auth-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .auth-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #2b2358;
+    flex: none;
+  }
+  .auth-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .auth-name {
+    font-size: 13px;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .auth-email {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .arena-stats {
+    margin-top: 12px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.85;
+    letter-spacing: 0.2px;
+  }
+
 [hidden], .hidden { display: none !important; }
 
 .web-note {
@@ -887,6 +964,20 @@ canvas#court {
         <div class="coin-pill" id="profCoins">🪙 60</div>
       </div>
 
+      <div class="auth-row" id="authRow">
+        <a class="google-btn" id="btnGoogleLogin" href="api/auth/google" rel="nofollow">
+          <span class="g-mark">G</span> Google로 로그인
+        </a>
+        <div class="auth-user hidden" id="authUser">
+          <img class="auth-avatar" id="authAvatar" alt="" referrerpolicy="no-referrer">
+          <div class="auth-meta">
+            <div class="auth-name" id="authName">Google 사용자</div>
+            <div class="auth-email" id="authEmail"></div>
+          </div>
+          <button class="mini-btn" id="btnLogout">로그아웃</button>
+        </div>
+      </div>
+
       <div class="input-row hidden" id="nickEditBox" style="margin-bottom:12px;">
         <input class="text-input" id="nickInput" maxlength="14" placeholder="새 닉네임 입력">
         <button class="mini-btn gold" id="btnSaveNick">저장</button>
@@ -980,6 +1071,8 @@ canvas#court {
         <div class="section-label">장비 상점 (코인으로 구매 · 즉시 장착)</div>
         <div class="list-stack" id="shopList"></div>
       </div>
+
+      <div class="arena-stats" id="arenaStats"></div>
     </div>
   </div>
 
@@ -1135,6 +1228,8 @@ canvas#court {
   const LOCAL_PROFILE_KEY = 'rally_drive_profile_v1';
   const LOCAL_USER_ID = 'local-player';
   let usingLocalProfile = true;
+  let myAccount = null;   // { name, email, picture } when signed in with Google
+  let myVisits = null;    // { total, today, plays_total, plays_today }
 
   function getTier(xp) {
     if (xp >= 2500) return 'Grandmaster';
@@ -1303,18 +1398,60 @@ canvas#court {
     return shopCatalog.find(i => i.id === id) || null;
   }
 
+  function renderAuth() {
+    const loginBtn = document.getElementById('btnGoogleLogin');
+    const userBox = document.getElementById('authUser');
+    if (!loginBtn || !userBox) return;
+    if (myAccount) {
+      loginBtn.classList.add('hidden');
+      userBox.classList.remove('hidden');
+      document.getElementById('authName').textContent = myAccount.name || 'Google 사용자';
+      document.getElementById('authEmail').textContent = myAccount.email || '';
+      const av = document.getElementById('authAvatar');
+      if (myAccount.picture) { av.src = myAccount.picture; av.style.display = ''; }
+      else { av.removeAttribute('src'); av.style.display = 'none'; }
+    } else {
+      loginBtn.classList.remove('hidden');
+      userBox.classList.add('hidden');
+    }
+  }
+
+  function renderVisits() {
+    const el = document.getElementById('arenaStats');
+    if (!el) return;
+    if (!myVisits) { el.textContent = ''; return; }
+    const nf = (n) => Number(n || 0).toLocaleString('ko-KR');
+    el.textContent = `🏟 오늘 방문 ${nf(myVisits.today)} · 누적 방문 ${nf(myVisits.total)} · 누적 플레이 ${nf(myVisits.plays_total)}`;
+  }
+
+  async function pingVisit() {
+    try {
+      const r = await apiJson('api/visit', { method: 'POST' });
+      if (r && r.ok && r.data && r.data.visits) {
+        myVisits = r.data.visits;
+        renderVisits();
+      }
+    } catch (_) {}
+  }
+
   async function fetchMe() {
     const r = await apiJson('api/me');
     if (r && r.ok && r.data && r.data.player) {
       usingLocalProfile = false;
       myProfile = r.data.player;
       if (r.data.leaderboard) leaderboard = r.data.leaderboard;
+      myAccount = r.data.account || null;
+      if (r.data.visits) myVisits = r.data.visits;
+      renderAuth();
+      renderVisits();
       setOnlineAvailability(true);
       renderHubData();
       return;
     }
     // Static web build: restore the player's saved browser record instead.
     usingLocalProfile = true;
+    myAccount = null;
+    renderAuth();
     if (!localStorage.getItem(LOCAL_PROFILE_KEY)) {
       const fresh = readLocalProfile();
       // Carry over any best-rally records saved before the profile existed.
@@ -1524,24 +1661,66 @@ canvas#court {
     bgCtx.fillStyle = flGrad;
     bgCtx.fillRect(0, horizonY, W, H - horizonY);
 
-    for (const [x0, x1, label] of [[-1.75, -0.15, 'RALLY DRIVE'], [0.05, 1.65, 'PRO ARENA']]) {
-      const b1 = project(x0, 0.25, 2.35);
-      const b2 = project(x1, 0.25, 2.35);
-      const b3 = project(x1, -0.75, 2.35);
-      const b4 = project(x0, -0.75, 2.35);
-      bgCtx.fillStyle = 'rgba(16, 11, 36, 0.94)';
-      bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-      bgCtx.lineWidth = 1.5;
+    // --- Back fence advertising A-boards (stadium board style) ---
+    const boards = [
+      {
+        x0: -1.75, x1: -0.15,
+        bg: '#f8f3e8', bg2: '#e3d8c2', stripe: '#ff8a3d', border: 'rgba(28, 16, 58, 0.92)',
+        line1: 'HEARTHPAWS.GITHUB.IO', line2: '🐾 PET GEAR',
+        c1: '#241536', c2: '#c2410c'
+      },
+      {
+        x0: 0.05, x1: 1.65,
+        bg: '#1b1438', bg2: '#0d0922', stripe: '#ffd426', border: 'rgba(255, 212, 38, 0.9)',
+        line1: 'AD SPACE · ₩5,000/WK', line2: 'DM @hearth_paws',
+        c1: '#ffd426', c2: '#eef1ff'
+      }
+    ];
+    for (const bd of boards) {
+      const b1 = project(bd.x0, 0.25, 2.35);
+      const b2 = project(bd.x1, 0.25, 2.35);
+      const b3 = project(bd.x1, -0.75, 2.35);
+      const b4 = project(bd.x0, -0.75, 2.35);
+      const xL = Math.min(b1.x, b2.x, b3.x, b4.x), xR = Math.max(b1.x, b2.x, b3.x, b4.x);
+      const yT = Math.min(b1.y, b2.y, b3.y, b4.y), yB = Math.max(b1.y, b2.y, b3.y, b4.y);
+      const bw = xR - xL, bh = yB - yT;
+
+      const grad = bgCtx.createLinearGradient(xL, yT, xL, yB);
+      grad.addColorStop(0, bd.bg);
+      grad.addColorStop(1, bd.bg2);
+      bgCtx.fillStyle = grad;
+      bgCtx.strokeStyle = bd.border;
+      bgCtx.lineWidth = 1.6;
       bgCtx.beginPath();
       bgCtx.moveTo(b1.x, b1.y); bgCtx.lineTo(b2.x, b2.y);
       bgCtx.lineTo(b3.x, b3.y); bgCtx.lineTo(b4.x, b4.y);
       bgCtx.closePath();
       bgCtx.fill(); bgCtx.stroke();
 
-      bgCtx.fillStyle = 'rgba(255,255,255,0.55)';
-      bgCtx.font = '700 10px "Barlow Condensed", sans-serif';
+      // A-board accent frame (top / bottom strips)
+      bgCtx.fillStyle = bd.stripe;
+      bgCtx.fillRect(xL + 2, yT + 1.5, Math.max(0, bw - 4), Math.max(2, bh * 0.06));
+      bgCtx.globalAlpha = 0.85;
+      bgCtx.fillRect(xL + 2, yB - Math.max(2.5, bh * 0.075), Math.max(0, bw - 4), Math.max(2, bh * 0.05));
+      bgCtx.globalAlpha = 1;
+
+      const maxW = bw * 0.9;
+      const f1 = Math.max(8, Math.min(15, bh * 0.20));
+      const f2 = Math.max(7, Math.min(12, bh * 0.155));
       bgCtx.textAlign = 'center';
-      bgCtx.fillText(label, (b1.x + b2.x) * 0.5, (b1.y + b4.y) * 0.5 + 3);
+      bgCtx.textBaseline = 'middle';
+
+      bgCtx.fillStyle = bd.c1;
+      bgCtx.font = `800 ${f1}px "Barlow Condensed", "Noto Sans KR", sans-serif`;
+      let w1 = bgCtx.measureText(bd.line1).width;
+      if (w1 > maxW) bgCtx.font = `800 ${Math.max(7, f1 * (maxW / w1))}px "Barlow Condensed", "Noto Sans KR", sans-serif`;
+      bgCtx.fillText(bd.line1, (xL + xR) * 0.5, yT + bh * 0.40);
+
+      bgCtx.fillStyle = bd.c2;
+      bgCtx.font = `700 ${f2}px "Barlow Condensed", "Noto Sans KR", sans-serif`;
+      let w2 = bgCtx.measureText(bd.line2).width;
+      if (w2 > maxW) bgCtx.font = `700 ${Math.max(6.5, f2 * (maxW / w2))}px "Barlow Condensed", "Noto Sans KR", sans-serif`;
+      bgCtx.fillText(bd.line2, (xL + xR) * 0.5, yT + bh * 0.70);
     }
 
     const rf1 = project(1.72, -0.25, 2.35);
@@ -2533,7 +2712,8 @@ canvas#court {
     ctx.restore();
   }
 
-  // --- Character rendering helpers (realistic proportions, tapered limbs, floor shadow) ---
+  // --- SD cartoon character rendering (chibi proportions + thick ink outlines + cel shading, like the reference reel) ---
+  const INK = '#0c0a16';
   function shadeColor(hex, f) {
     const h = String(hex).replace('#', '');
     const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
@@ -2562,6 +2742,15 @@ canvas#court {
   function jointDot(p, r, fill) {
     ctx.fillStyle = fill;
     ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5, r), 0, Math.PI * 2); ctx.fill();
+  }
+  // outlined capsule / dot (ink outline underneath, flat color on top)
+  function inkTaper(a, ra, b, rb, fill, ow) {
+    taperLimb(a, ra + ow, b, rb + ow, INK);
+    taperLimb(a, ra, b, rb, fill);
+  }
+  function inkDot(p, r, fill, ow) {
+    jointDot(p, r + ow, INK);
+    jointDot(p, r, fill);
   }
   function polyFill(pts, fill) {
     ctx.fillStyle = fill;
@@ -2592,285 +2781,255 @@ canvas#court {
 
   function drawCharacter(x, z, isPlayer, swingTimer, swingType, tossTimer = 0, vx = 0, shotKind = 'drive', racketColor = '#ef4444', vz = 0) {
     const now = performance.now();
-    const idleBob = (swingTimer <= 0 && tossTimer <= 0) ? Math.sin(now * 0.008 + (isPlayer ? 0 : 2)) * 0.012 : 0;
     const base = project(x, -0.75, z);
     const sc = base.s;
-    const floorY = -0.75;
+    const bx = base.x, by = base.y;
 
-    // --- Pose parameters ---
-    const leanX = Math.max(-0.14, Math.min(0.14, vx * 0.040));
-    const lunge = Math.max(-1, Math.min(1, vz * 0.22));
+    // --- Pose ---
     const progress = swingTimer > 0 ? 1 - (swingTimer / 0.22) : 0;
     const swingFrac = swingTimer > 0 ? Math.sin(progress * Math.PI) : 0;
     const side = swingType === 'fore' ? 1 : -1;
-    const running = Math.min(1, Math.abs(vx) * 0.9 + Math.abs(vz) * 1.1);
+    const running = Math.min(1, Math.abs(vx) * 0.85 + Math.abs(vz) * 1.0);
+    const tilt = Math.max(-0.15, Math.min(0.15, vx * 0.05));
+    // Step bob: the body hops a little with each step while moving.
+    const stepPhase = now * 0.016 + (isPlayer ? 0 : 1.7);
+    const bob = running > 0.03 ? Math.abs(Math.sin(stepPhase)) * sc * 0.05 * running : 0;
+    const liftL = Math.max(0, Math.sin(stepPhase)) * sc * 0.06 * running;
+    const liftR = Math.max(0, -Math.sin(stepPhase)) * sc * 0.06 * running;
+    const idleBob = (swingTimer <= 0 && tossTimer <= 0) ? Math.sin(now * 0.006 + (isPlayer ? 0 : 2)) * sc * 0.01 : 0;
 
     // --- Palette ---
-    const skin = isPlayer ? '#e7b189' : '#f2d3b8';
-    const skinShade = isPlayer ? '#c48d65' : '#d6ad8f';
-    const hairCol = isPlayer ? '#17141f' : '#101318';
-    const jersey = isPlayer ? '#2a3270' : '#c01f40';
-    const jerseyDark = isPlayer ? '#181d49' : '#87142c';
-    const jerseyHi = isPlayer ? '#3d48a0' : '#e03556';
-    const trim = isPlayer ? '#8f7dff' : '#ffffff';
-    const shortsCol = isPlayer ? '#131834' : '#1a1d29';
-    const shortsDark = isPlayer ? '#0c1025' : '#0f1119';
-    const sockCol = '#eef2f8';
-    const shoeCol = '#f5f7ff';
-    const shoeAccent = isPlayer ? '#7c5cff' : '#e11d48';
+    const skin = isPlayer ? '#f0bd92' : '#f6d3b3';
+    const skinShade = isPlayer ? '#d59a6f' : '#dfb694';
+    const hairCol = '#15121f';
+    const jersey = isPlayer ? '#333c8f' : '#f4f5fb';
+    const jerseyDark = isPlayer ? '#232a68' : '#c9cee8';
+    const trim = isPlayer ? '#8f7dff' : '#e11d48';
+    const shortsCol = isPlayer ? '#f2f4fc' : '#252538';
+    const shortsDark = isPlayer ? '#c9cfe8' : '#14141f';
+    const shoeCol = '#f8f9ff';
+    const bandCol = '#7c4dff';
+    const ow = Math.max(1.4, sc * 0.024); // thick ink outline width
 
+    // --- Ground shadow ---
     ctx.save();
-    if (isPlayer) ctx.globalAlpha = 0.94;
-    ctx.lineJoin = 'round';
-
-    // --- Floor shadow (3D ground contact) ---
-    const shadowC = project(x + leanX * 0.4, floorY + 0.01, z + 0.04);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.beginPath();
-    ctx.ellipse(shadowC.x, shadowC.y, Math.max(6, sc * (0.30 + running * 0.10)), Math.max(2.5, sc * (0.095 + running * 0.02)), 0, 0, Math.PI * 2);
+    ctx.ellipse(bx + tilt * sc * 0.25, by + sc * 0.012, sc * (0.33 + running * 0.08), sc * (0.105 + running * 0.02), 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
-    ctx.beginPath();
-    ctx.ellipse(shadowC.x + leanX * sc * 0.22, shadowC.y, Math.max(4, sc * (0.19 + running * 0.06)), Math.max(1.5, sc * 0.055), 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // --- Legs: lunge stance with hip / knee / ankle / shoe ---
-    const stanceW = 0.15 + Math.min(0.07, running * 0.05) + swingFrac * 0.025;
-    const stride = Math.max(-0.12, Math.min(0.14, lunge * 0.11)) + swingFrac * (shotKind === 'chop' ? 0.02 : 0.05);
-    const hipDip = Math.min(0.075, running * 0.045 + swingFrac * 0.035 + Math.max(0, -lunge) * 0.03);
-    const hipY = -0.165 + idleBob * 0.5 - hipDip;
-    const dirToe = isPlayer ? 1 : -1;
-
-    // Racket-side foot (world +x) loads behind; off-side foot (world -x) steps into the lunge.
-    const fwR = { x: x + stanceW, z: z - 0.05 - stride * 0.30 + leanX * 0.2 };
-    const fwL = { x: x - stanceW, z: z + 0.04 + stride * 0.70 };
-
-    function legPoints(fw) {
-      const ankle = project(fw.x, floorY + 0.085, fw.z);
-      const knee = project(fw.x * 0.60 + x * 0.40, floorY + 0.30 - hipDip * 0.35, fw.z * 0.50 + z * 0.50 + 0.045);
-      const hip = project(fw.x * 0.55 + x * 0.45, hipY, z);
-      const heel = project(fw.x, floorY + 0.045, fw.z - dirToe * 0.035);
-      const toe = project(fw.x, floorY + 0.015, fw.z + dirToe * 0.105);
-      return { hip, knee, ankle, heel, toe };
-    }
-
-    function drawLeg(pts, dark) {
-      const { hip, knee, ankle, heel, toe } = pts;
-      const skinC = dark ? skinShade : skin;
-      // bare thigh below the shorts -> knee -> calf
-      const thighStart = lerpP(hip, knee, 0.34);
-      taperLimb(thighStart, sc * 0.060, knee, sc * 0.047, skinC);
-      jointDot(knee, sc * 0.048, skinC);
-      taperLimb(knee, sc * 0.046, ankle, sc * 0.028, skinC);
-      // sock
-      const sockTop = lerpP(ankle, knee, 0.36);
-      taperLimb(sockTop, sc * 0.031, lerpP(ankle, toe, 0.18), sc * 0.029, sockCol);
-      // sneaker: upper + colored midsole + dark outsole + laces
-      taperLimb(heel, sc * 0.043, toe, sc * 0.030, shoeCol);
-      taperLimb({ x: heel.x, y: heel.y + sc * 0.030 }, sc * 0.015, { x: toe.x, y: toe.y + sc * 0.026 }, sc * 0.012, shoeAccent);
-      taperLimb({ x: heel.x, y: heel.y + sc * 0.043 }, sc * 0.007, { x: toe.x, y: toe.y + sc * 0.038 }, sc * 0.006, '#1b1b26');
-      taperLimb(lerpP(heel, toe, 0.40), sc * 0.006, lerpP(heel, toe, 0.70), sc * 0.005, '#ffffff');
-    }
-
-    const legR = legPoints(fwR);
-    const legL = legPoints(fwL);
-    // far leg (world +x is farther from the left-rear camera) is drawn first
-    drawLeg(legR, true);
-    drawLeg(legL, false);
-
-    // --- Shorts ---
-    const hemL = lerpP(legL.hip, legL.knee, 0.40);
-    const hemR = lerpP(legR.hip, legR.knee, 0.40);
-    taperLimb(legR.hip, sc * 0.078, hemR, sc * 0.066, shortsDark);
-    taperLimb(legL.hip, sc * 0.080, hemL, sc * 0.068, shortsCol);
-    polyFill([
-      project(x + leanX * 0.55 - 0.125, -0.045 + idleBob * 0.4 - hipDip * 0.5, z),
-      project(x + leanX * 0.55 + 0.125, -0.045 + idleBob * 0.4 - hipDip * 0.5, z),
-      legR.hip,
-      legL.hip
-    ], shortsCol);
-    // side stripe on the near leg
-    taperLimb(lerpP(legL.hip, legL.knee, 0.05), sc * 0.011, lerpP(hemL, hemR, 0.10), sc * 0.009, trim);
-
-    // --- Torso / jersey (shoulder rotation during the swing) ---
-    const shoulderRot = swingFrac * 0.10 * side;
-    const shY = 0.315 + idleBob - hipDip * 0.35;
-    const shHalf = 0.170;
-    const shLeft = project(x + leanX * 1.0 - shHalf, shY - shoulderRot * 0.30, z - shoulderRot);
-    const shRight = project(x + leanX * 1.0 + shHalf, shY + shoulderRot * 0.30, z + shoulderRot);
-    const waistL = project(x + leanX * 0.62 - 0.128, -0.055 + idleBob * 0.4 - hipDip * 0.5, z);
-    const waistR = project(x + leanX * 0.62 + 0.128, -0.055 + idleBob * 0.4 - hipDip * 0.5, z);
-    const hipLp = project(x + leanX * 0.48 - 0.142, hipY + 0.01, z);
-    const hipRp = project(x + leanX * 0.48 + 0.142, hipY + 0.01, z);
-
-    const jerseyGrad = ctx.createLinearGradient(shLeft.x, shLeft.y, hipLp.x, hipLp.y);
-    jerseyGrad.addColorStop(0, jerseyHi);
-    jerseyGrad.addColorStop(0.45, jersey);
-    jerseyGrad.addColorStop(1, jerseyDark);
-    ctx.fillStyle = jerseyGrad;
-    ctx.beginPath();
-    ctx.moveTo(shLeft.x, shLeft.y);
-    ctx.quadraticCurveTo((shLeft.x + shRight.x) / 2, Math.min(shLeft.y, shRight.y) - sc * 0.030, shRight.x, shRight.y);
-    ctx.lineTo(waistR.x, waistR.y);
-    ctx.lineTo(hipRp.x, hipRp.y);
-    ctx.lineTo(hipLp.x, hipLp.y);
-    ctx.lineTo(waistL.x, waistL.y);
-    ctx.closePath();
-    ctx.fill();
-    // side panel accent stripe
-    ctx.save();
-    ctx.globalAlpha *= 0.55;
-    polyFill([shRight, waistR, hipRp, lerpP(hipRp, hipLp, 0.18)], trim);
     ctx.restore();
-    // hem shadow
-    ctx.strokeStyle = 'rgba(0,0,0,0.30)';
-    ctx.lineWidth = Math.max(1, sc * 0.008);
-    ctx.beginPath(); ctx.moveTo(hipLp.x, hipLp.y); ctx.lineTo(hipRp.x, hipRp.y); ctx.stroke();
 
-    // --- Neck & collar ---
-    const neckBase = project(x + leanX * 1.05, shY + 0.02, z);
-    const neckTop = project(x + leanX * 1.15, shY + 0.085, z);
-    taperLimb(neckBase, sc * 0.050, neckTop, sc * 0.043, skinShade);
-    ctx.strokeStyle = trim;
-    ctx.lineWidth = Math.max(1.5, sc * 0.016);
-    ctx.beginPath();
-    if (isPlayer) ctx.arc(neckTop.x, neckTop.y + sc * 0.010, sc * 0.062, 0.12 * Math.PI, 0.88 * Math.PI);
-    else ctx.arc(neckTop.x, neckTop.y + sc * 0.018, sc * 0.058, 0.10 * Math.PI, 0.90 * Math.PI);
-    ctx.stroke();
+    // --- Character local space (origin at the feet, negative y = up) ---
+    ctx.save();
+    ctx.translate(bx, by - bob);
+    ctx.rotate(tilt);
+    if (isPlayer) ctx.globalAlpha = 0.96;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
-    // --- Head & hair ---
-    const headC = project(x + leanX * 1.15, shY + 0.235 + idleBob * 0.6, z + shoulderRot * 0.4);
-    const hr = Math.max(5, sc * 0.088);
-    jointDot({ x: headC.x - hr * 0.90, y: headC.y + hr * 0.06 }, hr * 0.26, skinShade);
-    jointDot({ x: headC.x + hr * 0.90, y: headC.y + hr * 0.06 }, hr * 0.26, skinShade);
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.ellipse(headC.x, headC.y, hr * 0.88, hr * 1.02, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (isPlayer) {
-      // back view: hair covers the back of the head + accent headband
-      ctx.fillStyle = hairCol;
+    const H = (u) => -u * sc;
+
+    function rrPath(cx, yTop, w, h, r) {
+      const x0 = cx - w / 2, x1 = cx + w / 2, y0 = yTop, y1 = yTop + h;
+      const rr = Math.max(0.5, Math.min(r, w / 2, h / 2));
       ctx.beginPath();
-      ctx.ellipse(headC.x, headC.y - hr * 0.06, hr * 0.95, hr * 0.98, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = trim;
-      ctx.lineWidth = Math.max(1.5, hr * 0.18);
-      ctx.beginPath();
-      ctx.moveTo(headC.x - hr * 0.85, headC.y - hr * 0.12);
-      ctx.quadraticCurveTo(headC.x, headC.y + hr * 0.14, headC.x + hr * 0.85, headC.y - hr * 0.12);
-      ctx.stroke();
-    } else {
-      // front view: hair cap + fringe + eyes + headband
-      ctx.fillStyle = hairCol;
-      ctx.beginPath();
-      ctx.ellipse(headC.x, headC.y - hr * 0.40, hr * 0.94, hr * 0.78, 0, Math.PI, 0);
+      ctx.moveTo(x0 + rr, y0);
+      ctx.lineTo(x1 - rr, y0);
+      ctx.quadraticCurveTo(x1, y0, x1, y0 + rr);
+      ctx.lineTo(x1, y1 - rr);
+      ctx.quadraticCurveTo(x1, y1, x1 - rr, y1);
+      ctx.lineTo(x0 + rr, y1);
+      ctx.quadraticCurveTo(x0, y1, x0, y1 - rr);
+      ctx.lineTo(x0, y0 + rr);
+      ctx.quadraticCurveTo(x0, y0, x0 + rr, y0);
       ctx.closePath();
+    }
+
+    // Rounded cel-shaded block with ink outline (used for jersey / shorts)
+    function drawBlock(cx, yTop, w, h, r, mainCol, darkCol, trimCol) {
+      rrPath(cx, yTop - ow, w + ow * 2, h + ow * 2, r + ow);
+      ctx.fillStyle = INK;
       ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(headC.x - hr * 0.28, headC.y - hr * 0.30, hr * 0.48, hr * 0.30, -0.25, 0, Math.PI * 2);
+      rrPath(cx, yTop, w, h, r);
+      ctx.fillStyle = mainCol;
       ctx.fill();
-      if (hr >= 6) {
-        ctx.fillStyle = '#1f2937';
-        ctx.beginPath(); ctx.arc(headC.x - hr * 0.30, headC.y + hr * 0.06, Math.max(0.8, hr * 0.10), 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(headC.x + hr * 0.30, headC.y + hr * 0.06, Math.max(0.8, hr * 0.10), 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.strokeStyle = trim;
-      ctx.lineWidth = Math.max(1.5, hr * 0.17);
-      ctx.beginPath();
-      ctx.moveTo(headC.x - hr * 0.85, headC.y - hr * 0.24);
-      ctx.quadraticCurveTo(headC.x, headC.y - hr * 0.08, headC.x + hr * 0.85, headC.y - hr * 0.24);
-      ctx.stroke();
-    }
-
-    // --- Arms (upper arm / elbow / forearm / wrist / hand) ---
-    const L1 = sc * 0.150; // upper arm
-    const L2 = sc * 0.155; // forearm
-    const maxReach = L1 + L2 - 2;
-
-    function drawArm(sh, elbow, hand, handR) {
-      // short jersey sleeve with accent cuff
-      const sleeveEnd = lerpP(sh, elbow, 0.48);
-      taperLimb(sh, sc * 0.064, sleeveEnd, sc * 0.056, jersey);
-      taperLimb(lerpP(sh, elbow, 0.36), sc * 0.058, sleeveEnd, sc * 0.055, trim);
-      // skin: upper arm, elbow joint, forearm, wrist, hand
-      taperLimb(lerpP(sh, elbow, 0.47), sc * 0.047, elbow, sc * 0.040, skin);
-      jointDot(elbow, sc * 0.041, skinShade);
-      taperLimb(elbow, sc * 0.040, hand, sc * 0.028, skin);
-      jointDot(lerpP(elbow, hand, 0.72), sc * 0.030, skinShade);
-      jointDot(hand, handR, skin);
-    }
-
-    // Off-hand (balance arm): counterbalances the swing and tosses the ball on a serve.
-    const offSide = -side;
-    const offSh = side > 0 ? shLeft : shRight;
-    const tossLift = tossTimer > 0 ? Math.sin((tossTimer / 0.26) * Math.PI) : 0;
-    const offHand = {
-      x: offSh.x + offSide * sc * (0.235 + swingFrac * 0.09 - tossLift * 0.06),
-      y: offSh.y + sc * (0.155 - swingFrac * 0.10 - tossLift * 0.34) + idleBob * sc * 0.4
-    };
-    clampReach(offSh, offHand, maxReach);
-    const offElbow = solveElbow(offSh, offHand, L1, L2);
-    drawArm(offSh, offElbow, offHand, sc * 0.036);
-
-    // Racket arm: two-bone IK toward the animated hand target.
-    const shRk = side > 0 ? shRight : shLeft;
-    let hx = side * 0.235, hy = 0.085 + idleBob * 0.5;
-    if (swingTimer > 0) {
-      const t = progress;
-      if (shotKind === 'drive') {
-        hx = side * (0.235 + 0.06 * Math.sin(t * Math.PI) - 0.26 * t * t);
-        hy = 0.095 - 0.30 * Math.sin(t * Math.PI * 0.62) - 0.05 * t;
-      } else if (shotKind === 'chop') {
-        hx = side * (0.235 + 0.035 * Math.sin(t * Math.PI));
-        hy = 0.065 - 0.15 * Math.sin(t * Math.PI) + 0.15 * t;
-      } else if (shotKind === 'sidespin') {
-        hx = side * (0.235 + 0.12 * Math.sin(t * Math.PI) - 0.19 * t);
-        hy = 0.075 - 0.12 * Math.sin(t * Math.PI);
-      } else {
-        hx = side * (0.235 + 0.025 * Math.sin(t * Math.PI));
-        hy = 0.085 - 0.05 * Math.sin(t * Math.PI);
-      }
-    } else if (tossTimer > 0) {
-      hx = side * 0.225; hy = 0.12;
-    }
-    const rackHand = { x: shRk.x + sc * hx, y: shRk.y + sc * hy };
-    clampReach(shRk, rackHand, maxReach);
-    const rackElbow = solveElbow(shRk, rackHand, L1, L2);
-    drawArm(shRk, rackElbow, rackHand, sc * 0.038);
-
-    // Swing swoosh
-    if (swingTimer > 0) {
       ctx.save();
-      ctx.globalAlpha *= (swingTimer / 0.22) * 0.7;
-      ctx.strokeStyle = shotKind === 'chop' ? '#38bdf8' : shotKind === 'sidespin' ? '#c084fc' : '#ffd426';
-      ctx.lineWidth = Math.max(2.5, sc * 0.026);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      const arcR = sc * 0.26;
-      const mid = lerpP(shRk, rackHand, 0.55);
-      if (side > 0) ctx.arc(mid.x, mid.y, arcR, -0.7, 0.55, false);
-      else ctx.arc(mid.x, mid.y, arcR, Math.PI - 0.55, Math.PI + 0.7, false);
-      ctx.stroke();
+      rrPath(cx, yTop, w, h, r);
+      ctx.clip();
+      ctx.fillStyle = darkCol;
+      ctx.fillRect(cx - w / 2 - 2, yTop + h * 0.62, w + 4, h * 0.5);
+      if (trimCol) {
+        ctx.fillStyle = trimCol;
+        ctx.fillRect(cx - w / 2 - 2, yTop + h * 0.545, w + 4, Math.max(1.5, h * 0.085));
+      }
       ctx.restore();
     }
 
-    // --- Racket: wooden handle + rubber blade ---
+    // ===== Shoes & stubby legs =====
+    const footY = H(0.065);
+    function drawShoe(fx, lift) {
+      const fy = footY - lift;
+      inkDot({ x: fx, y: fy }, sc * 0.082, shoeCol, ow);
+      ctx.strokeStyle = trim;
+      ctx.lineWidth = Math.max(1.4, sc * 0.022);
+      ctx.beginPath();
+      ctx.moveTo(fx - sc * 0.048, fy + sc * 0.050);
+      ctx.lineTo(fx + sc * 0.048, fy + sc * 0.050);
+      ctx.stroke();
+    }
+    const fxL = -sc * 0.115;
+    const fxR = sc * 0.115;
+    drawShoe(fxL, liftL);
+    drawShoe(fxR, liftR);
+    inkTaper({ x: fxL, y: footY - liftL - sc * 0.04 }, sc * 0.042, { x: fxL * 0.85, y: H(0.175) }, sc * 0.050, skin, ow);
+    inkTaper({ x: fxR, y: footY - liftR - sc * 0.04 }, sc * 0.042, { x: fxR * 0.85, y: H(0.175) }, sc * 0.050, skin, ow);
+
+    // ===== Shorts & jersey =====
+    drawBlock(0, H(0.325), sc * 0.305, sc * 0.185, sc * 0.05, shortsCol, shortsDark, null);
+    drawBlock(0, H(0.515), sc * 0.335, sc * 0.255, sc * 0.065, jersey, jerseyDark, trim);
+
+    // ===== Arms =====
+    const shL = { x: -sc * 0.175, y: H(0.470) };
+    const shR = { x: sc * 0.175, y: H(0.470) };
+    const L1 = sc * 0.105, L2 = sc * 0.105;
+    const maxArm = L1 + L2 + sc * 0.02;
+
+    // Off-hand (balance arm / ball toss)
+    const offSide = -side;
+    const offSh = side > 0 ? shL : shR;
+    const tossLift = tossTimer > 0 ? Math.sin((tossTimer / 0.26) * Math.PI) : 0;
+    const offHand = {
+      x: offSh.x + offSide * sc * (0.165 + swingFrac * 0.10 - tossLift * 0.05),
+      y: offSh.y + sc * (0.105 - swingFrac * 0.17 - tossLift * 0.42) + idleBob * 0.4
+    };
+    clampReach(offSh, offHand, maxArm);
+    const offElbow = solveElbow(offSh, offHand, L1, L2);
+    inkTaper(offSh, sc * 0.054, offElbow, sc * 0.047, jersey, ow);
+    inkTaper(offElbow, sc * 0.043, offHand, sc * 0.041, skin, ow);
+    inkDot(offHand, sc * 0.060, skin, ow);
+
+    // ===== Big round head + headband =====
+    const headC = { x: swingFrac * side * sc * 0.015, y: H(0.800) + idleBob };
+    const hrx = sc * 0.285, hry = sc * 0.272;
+
+    // ink rim + base
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.ellipse(headC.x, headC.y, hrx + ow, hry + ow, 0, 0, Math.PI * 2); ctx.fill();
+    if (isPlayer) {
+      // back view: full dark hair + shine
+      ctx.fillStyle = hairCol;
+      ctx.beginPath(); ctx.ellipse(headC.x, headC.y, hrx, hry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = sc * 0.026;
+      ctx.beginPath(); ctx.arc(headC.x, headC.y, hrx * 0.70, -2.35, -1.60); ctx.stroke();
+    } else {
+      // front view: face + hair cap + fringe + eyes + blush
+      ctx.fillStyle = skin;
+      ctx.beginPath(); ctx.ellipse(headC.x, headC.y + hry * 0.05, hrx, hry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = hairCol;
+      ctx.beginPath();
+      ctx.ellipse(headC.x, headC.y - hry * 0.10, hrx * 0.985, hry * 0.92, 0, Math.PI, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(headC.x - hrx * 0.26, headC.y - hry * 0.25, hrx * 0.56, hry * 0.34, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (sc > 24) {
+        ctx.fillStyle = INK;
+        ctx.beginPath(); ctx.ellipse(headC.x - hrx * 0.33, headC.y + hry * 0.13, sc * 0.024, sc * 0.037, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(headC.x + hrx * 0.33, headC.y + hry * 0.13, sc * 0.024, sc * 0.037, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 120, 140, 0.35)';
+        ctx.beginPath(); ctx.ellipse(headC.x - hrx * 0.56, headC.y + hry * 0.32, sc * 0.036, sc * 0.020, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(headC.x + hrx * 0.56, headC.y + hry * 0.32, sc * 0.036, sc * 0.020, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // ears
+    inkDot({ x: headC.x - hrx * 0.97, y: headC.y + hry * 0.10 }, sc * 0.042, skin, ow);
+    inkDot({ x: headC.x + hrx * 0.97, y: headC.y + hry * 0.10 }, sc * 0.042, skin, ow);
+
+    // headband (purple band with ink outline)
+    (function drawHeadband() {
+      const bw = hrx * 2.04, bh = sc * 0.090, yb = headC.y - hry * 0.16;
+      rrPath(headC.x, yb - bh / 2 - ow, bw + ow * 2, bh + ow * 2, bh * 0.55 + ow);
+      ctx.fillStyle = INK; ctx.fill();
+      rrPath(headC.x, yb - bh / 2, bw, bh, bh * 0.55);
+      ctx.fillStyle = bandCol; ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.fillRect(headC.x - bw * 0.40, yb - bh * 0.24, bw * 0.46, bh * 0.16);
+    })();
+
+    // ===== Racket arm: big animated swing =====
+    const shRk = side > 0 ? shR : shL;
+    let hx = side * 0.170, hy = 0.115 + (idleBob * 0.5) / sc;
+    if (swingTimer > 0) {
+      const t = progress;
+      if (shotKind === 'drive') {
+        hx = side * (0.170 + 0.10 * Math.sin(t * Math.PI) - 0.24 * t * t);
+        hy = 0.115 - 0.44 * Math.sin(t * Math.PI * 0.62) - 0.06 * t;
+      } else if (shotKind === 'chop') {
+        hx = side * (0.170 + 0.05 * Math.sin(t * Math.PI));
+        hy = 0.080 - 0.20 * Math.sin(t * Math.PI) + 0.20 * t;
+      } else if (shotKind === 'sidespin') {
+        hx = side * (0.170 + 0.20 * Math.sin(t * Math.PI) - 0.18 * t);
+        hy = 0.095 - 0.17 * Math.sin(t * Math.PI);
+      } else {
+        hx = side * (0.170 + 0.05 * Math.sin(t * Math.PI));
+        hy = 0.115 - 0.075 * Math.sin(t * Math.PI);
+      }
+    } else if (tossTimer > 0) {
+      hx = side * 0.165; hy = 0.150;
+    }
+    const rackHand = { x: shRk.x + sc * hx, y: shRk.y + sc * hy };
+    clampReach(shRk, rackHand, maxArm);
+    const rackElbow = solveElbow(shRk, rackHand, L1, L2);
+
+    // soft swing arc trail
+    if (swingTimer > 0) {
+      ctx.save();
+      const arcAlpha = (swingTimer / 0.22) * 0.85;
+      const arcR = sc * 0.30;
+      const cxA = shRk.x + side * sc * 0.05, cyA = shRk.y;
+      const curA = side > 0 ? (0.65 - progress * 2.3) : (Math.PI - (0.65 - progress * 2.3));
+      const tailA = side > 0 ? (curA + 1.0) : (curA - 1.0);
+      ctx.globalAlpha *= arcAlpha;
+      ctx.strokeStyle = 'rgba(255, 214, 64, 0.55)';
+      ctx.lineWidth = sc * 0.085;
+      ctx.beginPath(); ctx.arc(cxA, cyA, arcR, Math.min(curA, tailA), Math.max(curA, tailA)); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = sc * 0.022;
+      ctx.beginPath(); ctx.arc(cxA, cyA, arcR, Math.min(curA, tailA), Math.max(curA, tailA)); ctx.stroke();
+      ctx.restore();
+    }
+
+    inkTaper(shRk, sc * 0.054, rackElbow, sc * 0.047, jersey, ow);
+    inkTaper(rackElbow, sc * 0.043, rackHand, sc * 0.041, skin, ow);
+    inkDot(rackHand, sc * 0.060, skin, ow);
+
+    // ===== Racket: handle + big rubber blade with ink outline =====
     const armAng = Math.atan2(rackHand.y - rackElbow.y, rackHand.x - rackElbow.x);
-    const bladeAngle = armAng + (side > 0 ? -0.50 : 0.50) + swingFrac * 0.35 * (shotKind === 'chop' ? 1 : -1);
-    const bladeC = { x: rackHand.x + Math.cos(bladeAngle) * sc * 0.085, y: rackHand.y + Math.sin(bladeAngle) * sc * 0.085 };
-    taperLimb(rackHand, sc * 0.017, bladeC, sc * 0.019, '#2f2118');
-    ctx.save();
-    ctx.translate(bladeC.x, bladeC.y);
-    ctx.rotate(bladeAngle - Math.PI / 2);
-    const brx = Math.max(4, sc * 0.056), bry = Math.max(5, sc * 0.074);
-    ctx.fillStyle = racketColor;
-    ctx.beginPath(); ctx.ellipse(0, 0, brx, bry, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(15, 15, 25, 0.85)';
-    ctx.lineWidth = Math.max(1, sc * 0.008);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.beginPath(); ctx.ellipse(-brx * 0.28, -bry * 0.30, brx * 0.42, bry * 0.40, -0.4, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    const bladeAng = armAng + side * (-0.35 + swingFrac * 0.5 * (shotKind === 'chop' ? 1 : -1));
+    const bladeDist = sc * 0.145;
+    const bladeC = { x: rackHand.x + Math.cos(bladeAng) * bladeDist, y: rackHand.y + Math.sin(bladeAng) * bladeDist };
+    inkTaper(rackHand, sc * 0.022, bladeC, sc * 0.027, '#3a2a20', ow);
+    inkDot(bladeC, sc * 0.125, racketColor, ow);
+    jointDot(bladeC, sc * 0.086, shadeColor(racketColor, -0.12));
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = Math.max(1.5, sc * 0.016);
+    ctx.beginPath(); ctx.arc(bladeC.x, bladeC.y, sc * 0.062, 0, Math.PI * 2); ctx.stroke();
+    jointDot(bladeC, sc * 0.024, '#ffffff');
+
+    // yellow / white impact ring bursting from the racket on every swing
+    if (swingTimer > 0) {
+      const ip = 1 - swingTimer / 0.22; // 0..1
+      ctx.save();
+      ctx.globalAlpha *= Math.max(0.05, 1 - ip);
+      ctx.strokeStyle = '#ffd426';
+      ctx.lineWidth = Math.max(2, sc * 0.034);
+      ctx.beginPath(); ctx.arc(bladeC.x, bladeC.y, sc * (0.15 + ip * 0.32), 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.2, sc * 0.014);
+      ctx.beginPath(); ctx.arc(bladeC.x, bladeC.y, sc * (0.125 + ip * 0.23), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -3058,6 +3217,13 @@ canvas#court {
     renderHubData();
   });
 
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await apiJson('api/auth/logout', { method: 'POST' });
+    myAccount = null;
+    renderAuth();
+    await fetchMe();
+  });
+
   let pollInterval = null;
   function stopMatchmakingPoll() {
     if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
@@ -3242,6 +3408,9 @@ canvas#court {
   document.getElementById('btnSound').innerHTML = `${soundOn ? '🔊' : '🔇'}<span>Sound</span>`;
   refreshBestLabels();
   renderHubData();
+  renderAuth();
+  renderVisits();
+  pingVisit();
   fetchMe();
   updateHUD();
   requestAnimationFrame(loop);

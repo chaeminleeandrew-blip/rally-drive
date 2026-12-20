@@ -3,7 +3,7 @@
 3D 탁구 아케이드 게임의 웹 버전입니다. 피클(Pickle) 앱 안의 미니앱 `rally-drive`를 웹에서 바로 열 수 있도록 옮기고, Vercel 서버리스 API + 무료 Upstash Redis DB로 실제 온라인 대전·글로벌 랭킹·코인/XP/상점/닉네임 저장을 지원합니다.
 
 - 라이브: https://rally-drive.vercel.app/
-- 구성: `index.html`(100% 클라이언트 게임) + Vercel Serverless Functions(`api/[route].js`, `api/duel/[action].js` → 공용 로직 `lib/store.js`) + Upstash Redis (Vercel Marketplace "Upstash for Redis", Free 플랜 $0)
+- 구성: `index.html`(100% 클라이언트 게임) + Vercel Serverless Functions(`api/[route].js`, `api/duel/[action].js`, `api/auth/[action].js` → 공용 로직 `lib/store.js`) + Upstash Redis (Vercel Marketplace "Upstash for Redis", Free 플랜 $0)
 - 의존성 없음: 서버 함수는 Node 내장 `fetch`로 Upstash REST API를 직접 호출
 
 ## 게임 기능
@@ -39,6 +39,10 @@
 | POST | `/api/nickname` | `{ nickname }` 닉네임 변경 |
 | POST | `/api/match` | 경기 결과 반영 (XP/코인/전적/최고 랠리) |
 | POST | `/api/buy` | `{ item_id }` 구매 또는 보유 장비 장착 |
+| POST | `/api/visit` | 방문 카운트 기록 + 누적/오늘 방문·플레이 수 반환 |
+| GET | `/api/auth/google` | Google OAuth 동의 화면으로 리다이렉트 (state 쿠키) |
+| GET | `/api/auth/callback` | Google 콜백: 토큰 교환 → `rd_session` 쿠키 발급 → `/` |
+| POST | `/api/auth/logout` | 세션 쿠키 삭제 |
 | POST | `/api/duel/enter` | 온라인 대전 참가비 30코인 차감 (부족 시 400) |
 | POST | `/api/duel/matchmake` | 대기 중인 상대 방에 입장(`matched=true`) 또는 4자리 코드 방 생성 |
 | GET | `/api/duel/poll?code=...` | 방 상태 조회 |
@@ -51,9 +55,27 @@
 ### 환경변수 (Vercel 프로젝트 `rally-drive`에 자동 주입됨)
 
 - `KV_REST_API_URL`, `KV_REST_API_TOKEN` (Upstash for Redis 연결 시 Vercel Marketplace가 주입)
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_SECRET` (Google OAuth 로그인·세션 서명용)
 
 ### DB 구조 (Upstash Redis)
 
-- `rd:player:<user_id>` — 유저 프로필 JSON
+- `rd:player:<user_id>` — 유저 프로필 JSON (Google 로그인 유저는 `g_<sub>`, 게스트는 브라우저 UUID)
 - `rd:players` — 전체 유저 ID Set (랭킹 산출용)
 - `rd:duels` — 대전 방 JSON 문서 (방 코드 → 방 정보, 120초 지난 waiting 방 자동 정리)
+- `rd:stats:visits_total`, `rd:stats:visits:<YYYY-MM-DD>` — 누적/일일 방문 수
+- `rd:stats:plays_total`, `rd:stats:plays:<YYYY-MM-DD>` — 누적/일일 플레이(경기 완료) 수
+
+## Google 로그인 (OAuth 2.0)
+
+- Google Cloud 프로젝트 `rally-drive-oauth` 의 OAuth 동의 화면(External, In production) + 웹 클라이언트로 구성
+  - 승인된 리디렉션 URI: `https://rally-drive.vercel.app/api/auth/callback`
+- Vercel 환경변수: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_SECRET`
+- 흐름: `GET /api/auth/google`(state 쿠키 + Google 동의 화면 리다이렉트) → `GET /api/auth/callback`(code → 토큰 교환 → userinfo → HMAC 서명 `rd_session` HttpOnly 쿠키 → `/` 리다이렉트). `POST /api/auth/logout`으로 쿠키 삭제.
+- `rd_session` 쿠키가 유효하면 `user_id = g_<sub>`로 플레이(첫 로그인 시 Google 이름을 기본 닉네임으로 생성), 없으면 기존 `X-User-Id` 게스트 ID로 플레이합니다.
+
+## 캐릭터 · 애니메이션 (SD 카툰 스타일)
+
+- 2~2.5등신 SD 카툰 캐릭터 + 굵은 검은 아웃라인(셀 셰이딩), 헤어밴드·유니폼·운동화, 라켓
+- 이동 시 스텝 바운스·몸 기울기, 스윙 시 큰 팔 휘두름 + 노란/흰 임팩트 링 + 스윙 호 궤적
+- 경기장 뒤쪽 펜스 A보드: `HEARTHPAWS.GITHUB.IO · 🐾 PET GEAR` / `AD SPACE · ₩5,000/WK · DM @hearth_paws`
+- 허브 하단에 오늘/누적 방문·플레이 수 표시
