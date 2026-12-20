@@ -2243,26 +2243,41 @@ canvas#court {
       targetX = (player.x >= 0 ? 1 : -1) * (0.38 + Math.random() * 0.20) * d.aiSpread;
     }
 
-    let landingZ = kind === 'smash' ? -1.08 : kind === 'drive' ? -1.02 : kind === 'flick' ? -0.92 : (kind === 'chop' ? -0.50 : -0.82);
+    let landingZ = kind === 'smash' ? -1.12 : kind === 'drive' ? -1.06 : kind === 'flick' ? -0.94 : (kind === 'chop' ? -0.50 : -0.84);
     if (missRoll < d.aiErr) targetX = (Math.random() > 0.5 ? 1 : -1) * (TW + 0.18);
 
     const baseZ = kind === 'smash' ? -4.55 : kind === 'drive' ? -3.95 : kind === 'flick' ? -3.65 : kind === 'chop' ? -2.35 : -3.30;
-    const vz = baseZ * d.speed * rallyAccel;
-    const flightTime = Math.max(0.18, Math.abs((landingZ - ball.z) / vz));
-    const spinVal = kind === 'smash' ? 1.8 : kind === 'drive' ? 2.4 : kind === 'flick' ? 1.6 : kind === 'chop' ? -1.75 : 0.5;
+    let vz = baseZ * d.speed * rallyAccel;
+    let flightTime = Math.max(0.12, Math.abs((landingZ - ball.z) / vz));
+    let spinVal = kind === 'smash' ? 2.2 : kind === 'drive' ? 2.8 : kind === 'flick' ? 1.9 : kind === 'chop' ? -1.75 : 0.6;
     const sideSpinVal = kind === 'flick'
       ? (awaySign * 3.4)
-      : (kind === 'drive' ? (Math.random() - 0.5) * 2.0 * d.speed : (Math.random() - 0.5) * 0.7);
-    const grav = -5.8 - spinVal * 0.95;
+      : (kind === 'drive' ? (Math.random() - 0.5) * 1.8 * d.speed : (Math.random() - 0.5) * 0.7);
+    let grav = -5.8 - spinVal * 0.95;
 
-    let vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
-    const tNet = Math.abs((0 - ball.z) / vz);
-    if (tNet > 0 && tNet < flightTime) {
-      const yNet = ball.y + vy * tNet + 0.5 * grav * tNet * tNet;
-      if (yNet < NET_H + 0.03) {
-        vy += ((NET_H + 0.03) - yNet) / tNet;
+    // Ensure ball clears net AND still lands accurately at (targetX, 0.025, landingZ)
+    const yNetMin = NET_H + 0.035;
+    if (ball.z > 0 && landingZ < 0) {
+      const r = ball.z / (ball.z - landingZ);
+      const tNet = flightTime * r;
+      const baseLinear = ball.y * (1 - r) + 0.025 * r;
+      const yNet = baseLinear - 0.5 * grav * tNet * (flightTime - tNet);
+      if (yNet < yNetMin) {
+        const neededDrop = yNetMin - baseLinear;
+        const reqGrav = -2 * neededDrop / Math.max(0.002, tNet * (flightTime - tNet));
+        if (reqGrav >= -12.0) {
+          grav = reqGrav;
+          spinVal = Math.max(spinVal, (-grav - 5.8) / 0.95);
+        } else {
+          grav = -12.0;
+          spinVal = (-grav - 5.8) / 0.95;
+          flightTime = Math.sqrt((2 * neededDrop) / (-grav * r * (1 - r)));
+          vz = (landingZ - ball.z) / flightTime;
+        }
       }
     }
+
+    const vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
 
     ball.vx = (targetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.45) * flightTime;
     ball.vz = vz; ball.vy = vy;
