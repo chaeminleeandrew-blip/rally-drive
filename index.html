@@ -1532,13 +1532,13 @@ canvas#court {
   };
 
   const ai = {
-    x: 0, prevX: 0, vx: 0, z: 1.44, vz: 0,
+    x: 0, prevX: 0, vx: 0, z: 1.66, vz: 0,
     swingTimer: 0, swingType: 'fore', tossTimer: 0
   };
 
   // --- Adaptive AI: the opponent remembers the player's scoring patterns and adjusts ---
-  const AI_Z_MIN = 0.62, AI_Z_MAX = 1.65;
-  const AI_HOME_Z = 1.44;
+  const AI_Z_MIN = 1.46, AI_Z_MAX = 1.90;
+  const AI_HOME_Z = 1.66;
   const AI_MEM_KEY = 'rally_ai_memory_v1';
   const aiMemory = {
     shortCount: 0,   // short balls / chops that scored on the AI -> AI waits closer to the net
@@ -1550,7 +1550,7 @@ canvas#court {
 
   function recomputeAiHome() {
     // Short-ball losses pull the AI's resting depth forward.
-    aiMemory.homeZ = Math.max(0.95, AI_HOME_Z - Math.min(0.50, aiMemory.shortCount * 0.085));
+    aiMemory.homeZ = Math.max(1.48, AI_HOME_Z - Math.min(0.18, aiMemory.shortCount * 0.04));
     // Corner losses bias the resting lateral position toward the side that keeps getting attacked.
     aiMemory.homeX = Math.max(-0.42, Math.min(0.42, (aiMemory.rightScore - aiMemory.leftScore) * 0.07));
     // Repeated patterns sharpen the AI's reaction / anticipation speed.
@@ -2556,7 +2556,7 @@ canvas#court {
     }
 
     if (ball.lastHitter === 'me' && ball.vz > 0) {
-      const aiHitZMin = ai.z - 0.38, aiHitZMax = ai.z + 0.35;
+      const aiHitZMin = ai.z <= 1.56 ? 0.48 : ai.z - 0.48, aiHitZMax = ai.z + 0.35;
       const inAiZ = (ball.z >= aiHitZMin && ball.z <= aiHitZMax) || (prevBallZ < aiHitZMin && ball.z > aiHitZMax);
       if (inAiZ && ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.56) executeAiHit();
     }
@@ -2591,6 +2591,9 @@ canvas#court {
     ctx.moveTo(sTL.x, sTL.y); ctx.lineTo(sTR.x, sTR.y);
     ctx.lineTo(sBR.x, sBR.y); ctx.lineTo(sBL.x, sBL.y);
     ctx.closePath(); ctx.fill();
+
+    // Draw AI behind the table so its lower body is naturally occluded by the table top
+    drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626', ai.vz);
 
     // Legs
     ctx.strokeStyle = '#141828';
@@ -2636,8 +2639,6 @@ canvas#court {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cTop.x, cTop.y); ctx.lineTo(cBot.x, cBot.y); ctx.stroke();
-
-    drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626', ai.vz);
 
     const nL0 = project(-TW - 0.08, 0, 0), nR0 = project(TW + 0.08, 0, 0);
     const nL1 = project(-TW - 0.08, NET_H, 0), nR1 = project(TW + 0.08, NET_H, 0);
