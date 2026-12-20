@@ -1661,26 +1661,26 @@ canvas#court {
     bgCtx.fillStyle = flGrad;
     bgCtx.fillRect(0, horizonY, W, H - horizonY);
 
-    // --- Back fence advertising A-boards (placed clear of AI head and RALLY banner) ---
+    // --- Back fence advertising A-boards (low stadium perimeter boards far behind the AI) ---
     const boards = [
       {
-        x0: -2.65, x1: -0.95, z: 2.75,
+        x0: -2.95, x1: -0.75, z: 3.95,
         bg: '#f8f3e8', bg2: '#e3d8c2', stripe: '#ff8a3d', border: 'rgba(28, 16, 58, 0.92)',
         line1: 'HEARTHPAWS.GITHUB.IO', line2: '🐾 PET GEAR',
         c1: '#241536', c2: '#c2410c'
       },
       {
-        x0: 1.05, x1: 2.75, z: 2.75,
+        x0: 0.75, x1: 2.95, z: 3.95,
         bg: '#1b1438', bg2: '#0d0922', stripe: '#ffd426', border: 'rgba(255, 212, 38, 0.9)',
         line1: 'AD SPACE · ₩5,000/WK', line2: 'DM @hearth_paws',
         c1: '#ffd426', c2: '#eef1ff'
       }
     ];
     for (const bd of boards) {
-      const b1 = project(bd.x0, 0.25, bd.z);
-      const b2 = project(bd.x1, 0.25, bd.z);
-      const b3 = project(bd.x1, -0.75, bd.z);
-      const b4 = project(bd.x0, -0.75, bd.z);
+      const b1 = project(bd.x0, 0.05, bd.z);
+      const b2 = project(bd.x1, 0.05, bd.z);
+      const b3 = project(bd.x1, -0.58, bd.z);
+      const b4 = project(bd.x0, -0.58, bd.z);
       const xL = Math.min(b1.x, b2.x, b3.x, b4.x), xR = Math.max(b1.x, b2.x, b3.x, b4.x);
       const yT = Math.min(b1.y, b2.y, b3.y, b4.y), yB = Math.max(b1.y, b2.y, b3.y, b4.y);
       const bw = xR - xL, bh = yB - yT;
@@ -1745,7 +1745,7 @@ canvas#court {
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    DPR = Math.min(window.devicePixelRatio || 1, 1.25);
     W = rect.width;
     H = rect.height;
     canvas.width = Math.round(W * DPR);
@@ -2353,16 +2353,20 @@ canvas#court {
     }
   }
 
-  // --- AI trajectory prediction: simulates the ball ahead (gravity, side-spin curve, bounces) ---
+  // --- AI trajectory prediction (cached every ~50ms to eliminate frame stutter) ---
+  let predCache = null, predCacheAt = 0;
   function predictIncoming() {
-    if (!(ball.lastHitter === 'me' && ball.vz > 0)) return null;
+    if (!(ball.lastHitter === 'me' && ball.vz > 0)) { predCache = null; return null; }
+    const now = performance.now();
+    if (predCache && now - predCacheAt < 50) return predCache;
+    predCacheAt = now;
     let px = ball.x, py = ball.y, pz = ball.z;
     let pvx = ball.vx, pvy = ball.vy, pvz = ball.vz;
     const pspin = ball.spin, pside = ball.sideSpin;
-    const step = 1 / 40;
+    const step = 1 / 30;
     let bounced = ball.bouncedOpponentHalf;
     let lastGood = null;
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 55; i++) {
       const grav = -5.8 - pspin * 0.95;
       pvy += grav * step;
       pvx += pside * 1.15 * step;
@@ -2376,13 +2380,12 @@ canvas#court {
       }
       if (bounced && pz > 0.22) {
         lastGood = { x: px, z: pz };
-        // Stop at the last playable moment: past the AI's normal reach, or the ball is dying short.
         if (pz >= 1.58 || pvz < 0.15 || (pvy < 0 && py < 0.05 && pz < 1.05)) break;
       }
       if (pz > 2.45 || py < -0.6) break;
     }
-    if (!lastGood) return null;
-    return { x: Math.max(-0.95, Math.min(0.95, lastGood.x)), z: Math.max(0.35, Math.min(1.75, lastGood.z)) };
+    predCache = lastGood ? { x: Math.max(-0.95, Math.min(0.95, lastGood.x)), z: Math.max(0.35, Math.min(1.75, lastGood.z)) } : null;
+    return predCache;
   }
 
   function executeAiHit() {
@@ -2788,8 +2791,8 @@ canvas#court {
 
   function drawCharacter(x, z, isPlayer, swingTimer, swingType, tossTimer = 0, vx = 0, shotKind = 'drive', racketColor = '#ef4444', vz = 0) {
     const now = performance.now();
-    const base = project(x, -0.75, z);
-    const sc = base.s * (isPlayer ? 1.12 : 1.72);
+    const base = project(x, isPlayer ? -0.75 : -0.52, z);
+    const sc = base.s * (isPlayer ? 1.12 : 1.25);
     const bx = base.x, by = base.y;
 
     // --- Pose ---
@@ -2852,7 +2855,7 @@ canvas#court {
       ctx.closePath();
     }
 
-    // Rounded cel-shaded block with ink outline (used for jersey / shorts)
+    // Rounded cel-shaded block with ink outline (no per-frame clip() for 60fps mobile perf)
     function drawBlock(cx, yTop, w, h, r, mainCol, darkCol, trimCol) {
       rrPath(cx, yTop - ow, w + ow * 2, h + ow * 2, r + ow);
       ctx.fillStyle = INK;
@@ -2860,16 +2863,12 @@ canvas#court {
       rrPath(cx, yTop, w, h, r);
       ctx.fillStyle = mainCol;
       ctx.fill();
-      ctx.save();
-      rrPath(cx, yTop, w, h, r);
-      ctx.clip();
       ctx.fillStyle = darkCol;
-      ctx.fillRect(cx - w / 2 - 2, yTop + h * 0.62, w + 4, h * 0.5);
+      ctx.fillRect(cx - w * 0.44, yTop + h * 0.62, w * 0.88, h * 0.30);
       if (trimCol) {
         ctx.fillStyle = trimCol;
-        ctx.fillRect(cx - w / 2 - 2, yTop + h * 0.545, w + 4, Math.max(1.5, h * 0.085));
+        ctx.fillRect(cx - w * 0.46, yTop + h * 0.54, w * 0.92, Math.max(1.5, h * 0.085));
       }
-      ctx.restore();
     }
 
     // ===== Shoes & stubby legs =====
