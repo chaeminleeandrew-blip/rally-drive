@@ -2473,32 +2473,36 @@ canvas#court {
 
   window.addEventListener('keydown', (e) => {
     if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
-    const k = e.key.toLowerCase();
-    if (['arrowleft','arrowright','arrowup','arrowdown',' '].includes(k)) e.preventDefault();
+    const code = e.code;
+    const k = (e.key || '').toLowerCase();
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(code) || ['arrowleft','arrowright','arrowup','arrowdown',' '].includes(k)) {
+      e.preventDefault();
+    }
     initAudio();
-    if (k === 'arrowleft' || k === 'a') keysDown.left = true;
-    if (k === 'arrowright' || k === 'd') keysDown.right = true;
+    if (code === 'ArrowLeft' || code === 'KeyA' || k === 'a' || k === 'ㅁ') keysDown.left = true;
+    if (code === 'ArrowRight' || code === 'KeyD' || k === 'd' || k === 'ㅇ') keysDown.right = true;
     if (e.repeat) return;
     const dirX = getKeyboardAimX();
-    if (k === 'arrowup' || k === 'w' || k === '1') attemptPlayerHit('drive', dirX);
-    if (k === 'q') attemptPlayerHit('sidespin', -0.8);
-    if (k === 'e') attemptPlayerHit('sidespin', 0.8);
-    if (k === '2') attemptPlayerHit('sidespin', dirX || 0.6);
-    if (k === 'arrowdown' || k === 's' || k === '3') attemptPlayerHit('chop', dirX);
-    if (k === ' ' || k === '4') attemptPlayerHit('block', dirX);
-    if ((k === 'p' || k === 'escape') && (state === 'playing' || state === 'serve_wait')) {
+    if (code === 'ArrowUp' || code === 'KeyW' || code === 'Digit1' || k === 'w' || k === 'ㅈ') attemptPlayerHit('drive', dirX);
+    if (code === 'KeyQ' || k === 'q' || k === 'ㅂ') attemptPlayerHit('sidespin', -0.8);
+    if (code === 'KeyE' || k === 'e' || k === 'ㄷ') attemptPlayerHit('sidespin', 0.8);
+    if (code === 'Digit2' || k === '2') attemptPlayerHit('sidespin', dirX || 0.6);
+    if (code === 'ArrowDown' || code === 'KeyS' || code === 'Digit3' || k === 's' || k === 'ㄴ') attemptPlayerHit('chop', dirX);
+    if (code === 'Space' || code === 'Digit4' || k === ' ' || k === '4') attemptPlayerHit('block', dirX);
+    if ((code === 'KeyP' || code === 'Escape' || k === 'p' || k === 'ㅔ') && (state === 'playing' || state === 'serve_wait')) {
       state = 'paused';
       pauseOverlay.classList.remove('hidden');
-    } else if ((k === 'p' || k === 'escape') && state === 'paused') {
+    } else if ((code === 'KeyP' || code === 'Escape' || k === 'p' || k === 'ㅔ') && state === 'paused') {
       state = 'playing';
       pauseOverlay.classList.add('hidden');
     }
   });
 
   window.addEventListener('keyup', (e) => {
-    const k = e.key.toLowerCase();
-    if (k === 'arrowleft' || k === 'a') keysDown.left = false;
-    if (k === 'arrowright' || k === 'd') keysDown.right = false;
+    const code = e.code;
+    const k = (e.key || '').toLowerCase();
+    if (code === 'ArrowLeft' || code === 'KeyA' || k === 'a' || k === 'ㅁ') keysDown.left = false;
+    if (code === 'ArrowRight' || code === 'KeyD' || k === 'd' || k === 'ㅇ') keysDown.right = false;
   });
 
   skillBtns.forEach(btn => {
