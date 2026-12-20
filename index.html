@@ -795,6 +795,54 @@ canvas#court {
   font-size: 12px;
   font-weight: 800;
 }
+.auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.google-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.22);
+  background: #ffffff;
+  color: #111827;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+.g-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: conic-gradient(#ea4335 0 90deg, #4285f4 90deg 180deg, #34a853 180deg 270deg, #fbbc05 270deg 360deg);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+.auth-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.12);
+}
+.auth-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.auth-meta { flex: 1; min-width: 0; }
+.auth-name { font-size: 12px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.auth-email { font-size: 10px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -885,6 +933,20 @@ canvas#court {
           <div class="profile-xp" id="profXp">XP 100 · 0승 0패 · 최고 랠리 0</div>
         </div>
         <div class="coin-pill" id="profCoins">🪙 60</div>
+      </div>
+
+      <div class="auth-row" id="authRow">
+        <a class="google-btn" id="btnGoogleLogin" href="api/auth/google" rel="nofollow">
+          <span class="g-mark">G</span> Google로 로그인
+        </a>
+        <div class="auth-user hidden" id="authUser">
+          <img class="auth-avatar" id="authAvatar" alt="" referrerpolicy="no-referrer">
+          <div class="auth-meta">
+            <div class="auth-name" id="authName">Google 사용자</div>
+            <div class="auth-email" id="authEmail"></div>
+          </div>
+          <button class="mini-btn" id="btnLogout">로그아웃</button>
+        </div>
       </div>
 
       <div class="input-row hidden" id="nickEditBox" style="margin-bottom:12px;">
@@ -1110,6 +1172,7 @@ canvas#court {
     equipped: { racket: 'racket_red', ball: 'ball_white', table: 'table_blue' }
   };
 
+  let myAccount = null;
   let rankedOpponent = null; // { user_id, nickname, bot_diff, bot_drive }
   let activeDuelCode = null;
   let duelSyncTimer = 0;
@@ -1303,16 +1366,38 @@ canvas#court {
     return shopCatalog.find(i => i.id === id) || null;
   }
 
+  function renderAuth() {
+    const loginBtn = document.getElementById('btnGoogleLogin');
+    const userBox = document.getElementById('authUser');
+    if (!loginBtn || !userBox) return;
+    if (myAccount) {
+      loginBtn.classList.add('hidden');
+      userBox.classList.remove('hidden');
+      document.getElementById('authName').textContent = myAccount.name || 'Google 사용자';
+      document.getElementById('authEmail').textContent = myAccount.email || '';
+      const av = document.getElementById('authAvatar');
+      if (myAccount.picture) { av.src = myAccount.picture; av.style.display = ''; }
+      else { av.removeAttribute('src'); av.style.display = 'none'; }
+    } else {
+      loginBtn.classList.remove('hidden');
+      userBox.classList.add('hidden');
+    }
+  }
+
   async function fetchMe() {
     const r = await apiJson('api/me');
     if (r && r.ok && r.data && r.data.player) {
       usingLocalProfile = false;
       myProfile = r.data.player;
+      myAccount = r.data.account || null;
       if (r.data.leaderboard) leaderboard = r.data.leaderboard;
       setOnlineAvailability(true);
+      renderAuth();
       renderHubData();
       return;
     }
+    myAccount = null;
+    renderAuth();
     // Static web build: restore the player's saved browser record instead.
     usingLocalProfile = true;
     if (!localStorage.getItem(LOCAL_PROFILE_KEY)) {
@@ -1470,24 +1555,32 @@ canvas#court {
     bgCtx.fillStyle = flGrad;
     bgCtx.fillRect(0, horizonY, W, H - horizonY);
 
-    for (const [x0, x1, label] of [[-1.75, -0.15, 'RALLY DRIVE'], [0.05, 1.65, 'PRO ARENA']]) {
+    for (const [x0, x1, title, sub, bg, accent] of [
+      [-1.75, -0.15, '🐾 HEARTHPAWS', 'COZY PET SHOP', 'rgba(30, 27, 75, 0.96)', '#f59e0b'],
+      [0.05, 1.65, '📢 AD SPACE', '₩5,000 / WEEK', 'rgba(15, 23, 42, 0.96)', '#38bdf8']
+    ]) {
       const b1 = project(x0, 0.25, 2.35);
       const b2 = project(x1, 0.25, 2.35);
       const b3 = project(x1, -0.75, 2.35);
       const b4 = project(x0, -0.75, 2.35);
-      bgCtx.fillStyle = 'rgba(16, 11, 36, 0.94)';
-      bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-      bgCtx.lineWidth = 1.5;
+      bgCtx.fillStyle = bg;
+      bgCtx.strokeStyle = accent;
+      bgCtx.lineWidth = 1.8;
       bgCtx.beginPath();
       bgCtx.moveTo(b1.x, b1.y); bgCtx.lineTo(b2.x, b2.y);
       bgCtx.lineTo(b3.x, b3.y); bgCtx.lineTo(b4.x, b4.y);
       bgCtx.closePath();
       bgCtx.fill(); bgCtx.stroke();
 
-      bgCtx.fillStyle = 'rgba(255,255,255,0.55)';
-      bgCtx.font = '700 10px "Barlow Condensed", sans-serif';
+      const cx = (b1.x + b2.x) * 0.5;
+      const cy = (b1.y + b4.y) * 0.5;
+      bgCtx.fillStyle = accent;
+      bgCtx.font = '800 10px Pretendard, "Barlow Condensed", sans-serif';
       bgCtx.textAlign = 'center';
-      bgCtx.fillText(label, (b1.x + b2.x) * 0.5, (b1.y + b4.y) * 0.5 + 3);
+      bgCtx.fillText(title, cx, cy - 2);
+      bgCtx.fillStyle = 'rgba(241,245,249,0.88)';
+      bgCtx.font = '700 8px Pretendard, "Barlow Condensed", sans-serif';
+      bgCtx.fillText(sub, cx, cy + 10);
     }
 
     const rf1 = project(1.72, -0.25, 2.35);
@@ -1792,17 +1885,18 @@ canvas#court {
     if (who === 'me') {
       const targetX = Math.max(-0.62, Math.min(0.62, aimX));
       let vz = 3.1 * (0.92 + d.speed * 0.1);
+      let vy = -1.35;
       let spin = 0.8, sideSpin = 0, label = 'SERVE', color = baseBallCol;
       if (kind === 'drive') {
         vz = 3.65 * (0.92 + d.speed * 0.1); spin = 2.2; label = 'FAST SERVE!'; color = '#ffd426';
       } else if (kind === 'sidespin') {
         vz = 3.05 * (0.92 + d.speed * 0.1); spin = 1.0; sideSpin = dirX >= 0 ? -2.2 : 2.2; label = 'SIDESPIN SERVE!'; color = '#c084fc';
       } else if (kind === 'chop') {
-        vz = 2.38 * (0.92 + d.speed * 0.1); spin = -2.0; label = 'SHORT BACKSPIN'; color = '#38bdf8';
+        vz = 2.68 * (0.92 + d.speed * 0.1); vy = -1.12; spin = -1.6; label = 'SHORT BACKSPIN'; color = '#38bdf8';
       }
       const timeToNet = (0 - ball.z) / vz;
       ball.vx = (targetX - ball.x) / (timeToNet * 1.9);
-      ball.vy = -1.35; ball.vz = vz; ball.spin = spin; ball.sideSpin = sideSpin;
+      ball.vy = vy; ball.vz = vz; ball.spin = spin; ball.sideSpin = sideSpin;
       ball.color = color; ball.lastHitter = 'me';
       ball.bouncedMyHalf = false; ball.bouncedOpponentHalf = false;
       player.swingTimer = 0.22; player.swingType = player.x >= -0.05 ? 'fore' : 'back';
@@ -2202,50 +2296,12 @@ canvas#court {
   }
 
   // --- Rendering ---
-  function drawAdBoards() {
-    const boards = [
-      { x0: -2.75, x1: -0.98, bg: '#1e1b4b', accent: '#f59e0b', title: '🐾 HEARTHPAWS', sub: 'COZY PET SHOP' },
-      { x0: 0.98, x1: 2.75, bg: '#0f172a', accent: '#38bdf8', title: '📢 AD SPACE', sub: '₩5,000 / WEEK' }
-    ];
-    const z = 2.85, y0 = -0.75, y1 = -0.08;
-    for (const b of boards) {
-      const pBL = project(b.x0, y0, z), pBR = project(b.x1, y0, z);
-      const pTR = project(b.x1, y1, z), pTL = project(b.x0, y1, z);
-      ctx.fillStyle = b.bg;
-      ctx.beginPath();
-      ctx.moveTo(pTL.x, pTL.y); ctx.lineTo(pTR.x, pTR.y);
-      ctx.lineTo(pBR.x, pBR.y); ctx.lineTo(pBL.x, pBL.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = b.accent;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      const cx = (pTL.x + pTR.x + pBL.x + pBR.x) * 0.25;
-      const cy = (pTL.y + pTR.y + pBL.y + pBR.y) * 0.25;
-      const bw = Math.hypot(pTR.x - pTL.x, pTR.y - pTL.y);
-      const bh = Math.hypot(pBL.x - pTL.x, pBL.y - pTL.y);
-      const ang = Math.atan2(pTR.y - pTL.y, pTR.x - pTL.x);
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(ang);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = b.accent;
-      ctx.font = `900 ${Math.max(8, Math.round(bh * 0.28))}px Pretendard, sans-serif`;
-      ctx.fillText(b.title, 0, -bh * 0.16, bw * 0.88);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = `700 ${Math.max(7, Math.round(bh * 0.20))}px Pretendard, sans-serif`;
-      ctx.fillText(b.sub, 0, bh * 0.18, bw * 0.88);
-      ctx.restore();
-    }
-  }
-
   function drawCourt() {
     ctx.drawImage(bgCanvas, 0, 0, W, H);
     ctx.save();
     if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-    drawAdBoards();
+
+    drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626');
 
     const eqTable = getEquippedItem('table') || { top: '#114bc4', bot: '#2979ff', side: '#082463' };
 
@@ -2302,8 +2358,6 @@ canvas#court {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cTop.x, cTop.y); ctx.lineTo(cBot.x, cBot.y); ctx.stroke();
-
-    drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626');
 
     const nL0 = project(-TW - 0.08, 0, 0), nR0 = project(TW + 0.08, 0, 0);
     const nL1 = project(-TW - 0.08, NET_H, 0), nR1 = project(TW + 0.08, NET_H, 0);
@@ -2584,6 +2638,16 @@ canvas#court {
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab.dataset.tab));
     });
   });
+
+  const btnLogout = document.getElementById('btnLogout');
+  if (btnLogout) {
+    btnLogout.addEventListener('click', async () => {
+      await apiJson('api/auth/logout', { method: 'POST' });
+      myAccount = null;
+      renderAuth();
+      await fetchMe();
+    });
+  }
 
   document.getElementById('btnEditNick').addEventListener('click', () => {
     const box = document.getElementById('nickEditBox');
