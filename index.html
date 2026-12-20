@@ -422,8 +422,8 @@ canvas#court {
 
 .sheet {
   width: 100%;
-  max-width: 400px;
-  max-height: 88dvh;
+  max-width: 540px;
+  max-height: 90dvh;
   overflow-y: auto;
   background: linear-gradient(180deg, #1d153b 0%, #120d26 100%);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -431,6 +431,37 @@ canvas#court {
   padding: 18px 16px 18px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
 }
+.lobby-strip {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+}
+.lobby-chip {
+  flex: 1 1 110px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 10px; padding: 7px 10px; font-size: 11px; color: var(--muted);
+}
+.lobby-chip strong { display: block; color: #fff; font-size: 12px; margin-top: 2px; }
+.lobby-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px;
+}
+.lobby-card {
+  position: relative; text-align: left; border-radius: 16px; padding: 14px 13px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+  color: #fff; cursor: pointer; transition: transform .12s, border-color .15s, background .15s;
+}
+.lobby-card:hover { transform: translateY(-2px); border-color: rgba(255,212,38,0.55); background: rgba(255,255,255,0.09); }
+.lobby-card.hero {
+  background: linear-gradient(135deg, rgba(255,212,38,0.18), rgba(245,158,11,0.08));
+  border-color: rgba(255,212,38,0.45);
+}
+.lobby-card .lc-ico { font-size: 22px; line-height: 1; margin-bottom: 6px; }
+.lobby-card .lc-title { font-size: 15px; font-weight: 900; color: #fff; }
+.lobby-card .lc-sub { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+.lobby-quick-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.lobby-quick-btn {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.11); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.lobby-quick-btn:hover { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.08); }
 
 .profile-bar {
   display: flex;
@@ -1007,15 +1038,51 @@ canvas#court {
       </div>
 
       <div class="hub-tabs">
-        <button class="hub-tab active" data-tab="play">🏓 경기</button>
+        <button class="hub-tab active" data-tab="lobby">🏠 로비</button>
+        <button class="hub-tab" data-tab="play">🏓 경기</button>
         <button class="hub-tab" data-tab="rank">🏆 랭킹</button>
         <button class="hub-tab" data-tab="online">⚔️ 대전</button>
         <button class="hub-tab" data-tab="club">👥 클럽</button>
         <button class="hub-tab" data-tab="shop">🛒 상점</button>
       </div>
 
+      <!-- Tab: Lobby Home -->
+      <div class="tab-panel active" id="tab-lobby">
+        <div class="lobby-strip">
+          <div class="lobby-chip">장착 라켓<strong id="lobRacket">-</strong></div>
+          <div class="lobby-chip">스킬 레벨<strong id="lobSkills">포1 · 백1 · 스핀1</strong></div>
+          <div class="lobby-chip">내 클럽<strong id="lobClub">미가입</strong></div>
+        </div>
+        <div class="lobby-grid">
+          <button class="lobby-card hero" id="lobBtnMatch">
+            <div class="lc-ico">🏆</div>
+            <div class="lc-title">바로 경기 시작</div>
+            <div class="lc-sub" id="lobMatchSub">11점 매치 · Impossible</div>
+          </button>
+          <button class="lobby-card" id="lobBtnTrain">
+            <div class="lc-ico">🎯</div>
+            <div class="lc-title">링 색 훈련 모드</div>
+            <div class="lc-sub">45초 포/백/스핀 +XP 레벨업</div>
+          </button>
+          <button class="lobby-card" id="lobBtnOnline">
+            <div class="lc-ico">⚔️</div>
+            <div class="lc-title">1:1 온라인 대전</div>
+            <div class="lc-sub">실시간 유저 매칭 · 참가비 🪙30</div>
+          </button>
+          <button class="lobby-card" id="lobBtnClub">
+            <div class="lc-ico">👥</div>
+            <div class="lc-title">클럽 · 채팅</div>
+            <div class="lc-sub">초대코드 가입 · 클랜 XP · 채팅방</div>
+          </button>
+        </div>
+        <div class="lobby-quick-row">
+          <button class="lobby-quick-btn" id="lobBtnRank"><span>🏆 아레나 랭킹</span><span style="color:var(--accent);font-size:12px;">보기 →</span></button>
+          <button class="lobby-quick-btn" id="lobBtnShop"><span>🛒 장비 상점</span><span style="color:var(--accent);font-size:12px;">꾸미기 →</span></button>
+        </div>
+      </div>
+
       <!-- Tab: Play -->
-      <div class="tab-panel active" id="tab-play">
+      <div class="tab-panel" id="tab-play">
         <div class="section-label">게임 모드</div>
         <div class="mode-grid" id="modeGrid">
           <button class="choice-btn selected" data-mode="match">
@@ -1885,6 +1952,28 @@ canvas#court {
     document.getElementById('profXp').textContent = `XP ${myProfile.xp} · ${myProfile.wins}승 ${myProfile.losses}패 · 최고 랠리 ${myProfile.best_rally}`;
     document.getElementById('profCoins').textContent = `🪙 ${myProfile.coins}`;
     sbMeName.textContent = `🏓 ${myProfile.nickname}`;
+
+    // Lobby summary strip
+    const lobRacket = document.getElementById('lobRacket');
+    const lobSkills = document.getElementById('lobSkills');
+    const lobClub = document.getElementById('lobClub');
+    const lobMatchSub = document.getElementById('lobMatchSub');
+    if (lobRacket) {
+      const rItem = getEquippedItem('racket');
+      lobRacket.textContent = rItem ? rItem.name : '클래식 레드';
+    }
+    if (lobSkills) {
+      const sk = myProfile.skills || {};
+      lobSkills.textContent = `포${sk.forehand?.lv || 1} · 백${sk.backhand?.lv || 1} · 스핀${sk.spin?.lv || 1}`;
+    }
+    if (lobClub) {
+      lobClub.textContent = (clubState && clubState.my_club && clubState.my_club.name)
+        ? clubState.my_club.name
+        : (myProfile.club_id ? '가입됨' : '미가입');
+    }
+    if (lobMatchSub) {
+      lobMatchSub.textContent = `${mode === 'rally' ? '무한 랠리' : '11점 매치'} · ${DIFFS[diff]?.label || 'Impossible'}`;
+    }
 
     // Ranking
     renderRankingList();
@@ -3509,6 +3598,28 @@ canvas#court {
       setTimeout(() => { document.getElementById('myClubCodeBadge').textContent = 'CODE: ' + code; }, 1200);
     }
   });
+
+  // --- Lobby Card Shortcuts ---
+  function switchHubTab(name) {
+    const btn = document.querySelector(`.hub-tab[data-tab="${name}"]`);
+    if (btn) btn.click();
+  }
+  document.getElementById('lobBtnMatch')?.addEventListener('click', () => {
+    initAudio();
+    isPvpDuel = false; pvpRole = null; rankedOpponent = null; activeDuelCode = null;
+    if (mode === 'training') mode = 'match';
+    startNewGame();
+  });
+  document.getElementById('lobBtnTrain')?.addEventListener('click', () => {
+    initAudio();
+    isPvpDuel = false; pvpRole = null; rankedOpponent = null; activeDuelCode = null;
+    mode = 'training';
+    startNewGame();
+  });
+  document.getElementById('lobBtnOnline')?.addEventListener('click', () => switchHubTab('online'));
+  document.getElementById('lobBtnClub')?.addEventListener('click', () => switchHubTab('club'));
+  document.getElementById('lobBtnRank')?.addEventListener('click', () => switchHubTab('rank'));
+  document.getElementById('lobBtnShop')?.addEventListener('click', () => switchHubTab('shop'));
 
   // --- Hub Events ---
   document.querySelectorAll('.hub-tab').forEach(tab => {
