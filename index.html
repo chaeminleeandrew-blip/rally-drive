@@ -2373,9 +2373,9 @@ canvas#court {
     if (kind === 'drive') {
       if (isGmRacket) {
         techName = isFore ? '👑 GM TOPSPIN!' : '👑 GM CHIQUITA!';
-        baseZ = 6.20; baseVy = 0.90; spinVal = 4.8;
-        sideSpinVal = (isFore ? -1.4 : 1.8) + dirX * 0.6;
-        landingZ = 1.12; shotColor = '#ffd426'; stamCost = 8;
+        baseZ = 5.40; baseVy = 0.85; spinVal = 5.2;
+        sideSpinVal = (isFore ? -1.6 : 2.0) + dirX * 0.6;
+        landingZ = 0.94; shotColor = '#ffd426'; stamCost = 8;
       } else if (isHighBall && player.stamina >= 16) {
         techName = 'SMASH!!'; baseZ = 4.35 * stat.power; baseVy = 0.72; spinVal = 1.4 * stat.spin;
         landingZ = 1.08; shotColor = '#ff4d5e'; stamCost = 18;
@@ -2391,8 +2391,8 @@ canvas#court {
       }
     } else if (kind === 'sidespin') {
       if (isGmRacket) {
-        techName = '👑 GM SNAKE SPIN!'; baseZ = 3.60; baseVy = 1.18; spinVal = 2.2;
-        sideSpinVal = (dirX >= 0 ? -9.5 : 9.5); landingZ = 0.78; shotColor = '#e879f9'; stamCost = 6;
+        techName = '👑 GM SNAKE SPIN!'; baseZ = 3.35; baseVy = 1.18; spinVal = 2.6;
+        sideSpinVal = (dirX >= 0 ? -13.5 : 13.5); landingZ = 0.76; shotColor = '#e879f9'; stamCost = 6;
       } else {
         techName = 'SIDESPIN'; baseZ = 2.85 * stat.power; baseVy = 1.22; spinVal = 1.6 * stat.spin;
         sideSpinVal = (dirX >= 0 ? -4.8 : 4.8) * stat.spin; landingZ = 0.72; shotColor = '#c084fc'; stamCost = 9;
@@ -2437,21 +2437,36 @@ canvas#court {
       shotColor = '#fb923c';
     }
 
-    const vz = baseZ * d.speed * speedMul * staminaFactor * rallyAccel;
-    const aimTargetX = Math.max(-0.58, Math.min(0.58, player.x * 0.35 + dirX * 0.56));
-    const safeLandingZ = Math.min(1.16, landingZ + (timing === 'LATE' ? 0.08 : 0));
-    const flightTime = Math.max(isGmRacket ? 0.14 : 0.20, (safeLandingZ - ball.z) / vz);
-    const grav = -5.8 - spinVal * 0.95;
+    let vz = baseZ * d.speed * speedMul * staminaFactor * rallyAccel;
+    const aimTargetX = (isGmRacket && kind === 'sidespin')
+      ? Math.max(-0.42, Math.min(0.42, player.x * 0.25 + dirX * 0.40))
+      : Math.max(-0.56, Math.min(0.56, player.x * 0.35 + dirX * 0.56));
+    const safeLandingZ = Math.min(1.14, landingZ + (timing === 'LATE' ? 0.06 : 0));
+    let flightTime = Math.max(isGmRacket ? 0.14 : 0.18, (safeLandingZ - ball.z) / vz);
+    let grav = -5.8 - spinVal * 0.95;
 
-    // Solve exact initial vy to land at safeLandingZ, ensuring net clearance at z = 0
-    let vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
-    const tNet = (0 - ball.z) / vz;
-    if (tNet > 0 && tNet < flightTime) {
-      const yNet = ball.y + vy * tNet + 0.5 * grav * tNet * tNet;
-      if (yNet < NET_H + netMargin) {
-        vy += ((NET_H + netMargin) - yNet) / tNet;
+    // Solve exact grav & initial vy to clear net AND land accurately inside opponent court
+    if (ball.z < 0 && safeLandingZ > 0 && netMargin > 0) {
+      const yNetMin = NET_H + netMargin + (isGmRacket ? 0.015 : 0);
+      const r = (-ball.z) / (safeLandingZ - ball.z);
+      const tNet = flightTime * r;
+      const baseLinear = ball.y * (1 - r) + 0.025 * r;
+      const yNet = baseLinear - 0.5 * grav * tNet * (flightTime - tNet);
+      if (yNet < yNetMin) {
+        const neededDrop = yNetMin - baseLinear;
+        const reqGrav = -2 * neededDrop / Math.max(0.002, tNet * (flightTime - tNet));
+        if (reqGrav >= -14.5) {
+          grav = reqGrav;
+          spinVal = Math.max(spinVal, (-grav - 5.8) / 0.95);
+        } else {
+          grav = -14.5;
+          spinVal = (-grav - 5.8) / 0.95;
+          flightTime = Math.sqrt((2 * neededDrop) / (-grav * r * (1 - r)));
+          vz = (safeLandingZ - ball.z) / flightTime;
+        }
       }
     }
+    const vy = (0.025 - ball.y - 0.5 * grav * flightTime * flightTime) / flightTime;
 
     ball.vx = (aimTargetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.45) * flightTime;
     ball.vz = vz; ball.vy = vy; ball.spin = spinVal; ball.sideSpin = sideSpinVal;
