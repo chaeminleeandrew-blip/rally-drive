@@ -1203,6 +1203,14 @@ canvas#court {
   let rankedOpponent = null; // { user_id, nickname, bot_diff, bot_drive }
   let activeDuelCode = null;
   let duelSyncTimer = 0;
+  let isPvpDuel = false;
+  let pvpRole = null; // 'host' | 'guest'
+  let pvpShotSeq = 0;
+  let lastOppShotSeq = 0;
+  let lastPointSeq = 0;
+  let pvpOppTargetX = 0;
+  let pvpSyncInFlight = false;
+  let pvpLastSyncMs = 0;
 
   // --- Persistent web user id: created once in localStorage and sent as X-User-Id on every API call ---
   const UID_KEY = 'rally_drive_uid_v1';
@@ -1825,11 +1833,11 @@ canvas#court {
     const d = DIFFS[diff];
     const btnEndEl = document.getElementById('btnEnd');
     if (btnEndEl) btnEndEl.classList.toggle('hidden', !isEndAdmin());
-    hudDiff.textContent = rankedOpponent ? `vs ${rankedOpponent.nickname}` : d.label;
+    hudDiff.textContent = isPvpDuel ? `⚔️ 실시간 1:1 vs ${rankedOpponent ? rankedOpponent.nickname : '상대'}` : (rankedOpponent ? `vs ${rankedOpponent.nickname}` : d.label);
     hudRally.textContent = rally;
     hudBest.textContent = getBest(diff);
     rallyNum.textContent = 'RALLY ' + rally;
-    sbTitle.textContent = rankedOpponent ? `RANKED · ${d.label}` : `MS · ${d.label}`;
+    sbTitle.textContent = isPvpDuel ? 'ONLINE 1:1 PvP' : (rankedOpponent ? `RANKED · ${d.label}` : `MS · ${d.label}`);
     sbModeTag.textContent = mode === 'match' ? '11PT MATCH' : 'RALLY MODE';
     sbAiName.textContent = rankedOpponent ? `⚔️ ${rankedOpponent.nickname}` : '🤖 AI';
     ptsMe.textContent = scoreMe;
@@ -1890,7 +1898,8 @@ canvas#court {
   function startNewGame() {
     rally = 0; maxRallyInMatch = 0; perfectCount = 0;
     scoreMe = 0; scoreAi = 0; setsMeVal = 0; setsAiVal = 0;
-    server = 'me';
+    server = isPvpDuel ? (pvpRole === 'host' ? 'me' : 'ai') : 'me';
+    pvpShotSeq = 0; lastOppShotSeq = 0; lastPointSeq = 0; pvpOppTargetX = 0;
     player.x = 0; player.targetX = 0; player.stamina = 100;
     ai.x = 0;
     menuOverlay.classList.add('hidden');
@@ -1979,6 +1988,17 @@ canvas#court {
       addSparks(ball.x, ball.y, ball.z, color, 7);
       addPopup(ball.x, 0.34, ball.z, label, color);
       showShotBadge(label, color);
+      if (isPvpDuel) {
+        pvpShotSeq++;
+        syncDuel(false, {
+          shot: {
+            seq: pvpShotSeq, x: ball.x, y: ball.y, z: ball.z,
+            vx: ball.vx, vy: ball.vy, vz: ball.vz,
+            spin: ball.spin, sideSpin: ball.sideSpin,
+            color: ball.color, isServeFirstBounce: true, isEndSmash: false, label
+          }
+        });
+      }
     } else {
       const rServe = Math.random();
       let targetX = (Math.random() * 2 - 1) * Math.min(0.58, d.aiSpread * 0.66);
@@ -2029,23 +2049,87 @@ canvas#court {
     updateHUD();
   }
 
-  async function syncDuel(finished = false) {
+  async function syncDuel(finished = false, extra = null) {
     if (!activeDuelCode) return;
+    if (!extra && !finished && pvpSyncInFlight) return;
+    pvpSyncInFlight = true;
+    pvpLastSyncMs = performance.now();
     try {
+      const payload = {
+        code: activeDuelCode,
+        score: scoreMe,
+        sets: setsMeVal,
+        best_rally: maxRallyInMatch,
+        x: player.x,
+        finished
+      };
+      if (extra && extra.shot) payload.shot = extra.shot;
+      if (extra && extra.point_event) payload.point_event = extra.point_event;
       const r = await apiJson('api/duel/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: activeDuelCode, score: scoreMe, best_rally: maxRallyInMatch, finished })
+        body: JSON.stringify(payload)
       });
       if (!r || !r.ok) return;
       const d = r.data;
       if (d && d.duel) {
-        const isHost = d.duel.host_id === myProfile.user_id;
-        const oppName = isHost ? (d.duel.guest_name || '대기중') : d.duel.host_name;
-        const oppScore = isHost ? d.duel.guest_score : d.duel.host_score;
+        const duel = d.duel;
+        const isHost = duel.host_id === myProfile.user_id;
+        const oppName = isHost ? (duel.guest_name || '대기중') : duel.host_name;
+        const oppScore = isHost ? duel.guest_score : duel.host_score;
         duelPill.textContent = `방 #${activeDuelCode} · ${oppName} ${oppScore}점`;
+
+        if (isPvpDuel) {
+          const oppRawX = isHost ? (duel.guest_x || 0) : (duel.host_x || 0);
+          pvpOppTargetX = -oppRawX;
+
+          const s = duel.last_shot;
+          if (s && s.by !== pvpRole && s.seq > lastOppShotSeq) {
+            lastOppShotSeq = s.seq;
+            if (state === 'serve_wait' || state === 'serve_toss') state = 'playing';
+            ball.x = -s.x; ball.y = s.y; ball.z = -s.z;
+            ball.vx = -s.vx; ball.vy = s.vy; ball.vz = -s.vz;
+            ball.spin = s.spin; ball.sideSpin = -s.sideSpin;
+            ball.color = s.color || '#ffffff';
+            ball.lastHitter = 'ai';
+            ball.bouncedOpponentHalf = false;
+            ball.bouncedMyHalf = false;
+            ball.isServeFirstBounce = Boolean(s.isServeFirstBounce);
+            ball.isEndSmash = Boolean(s.isEndSmash);
+            ai.swingTimer = 0.22;
+            ai.swingType = ai.x >= 0 ? 'fore' : 'back';
+            sfxHit('drive');
+            if (s.label) addPopup(ai.x, 0.42, 1.32, s.label, '#ff9aa2');
+            rally++;
+            bumpRallyUI();
+            updateHUD();
+          }
+
+          const pe = duel.point_event;
+          if (pe && pe.seq > lastPointSeq) {
+            lastPointSeq = pe.seq;
+            const iWonPt = pe.winner === pvpRole;
+            scoreMe = isHost ? pe.host_score : pe.guest_score;
+            scoreAi = isHost ? pe.guest_score : pe.host_score;
+            setsMeVal = isHost ? pe.host_sets : pe.guest_sets;
+            setsAiVal = isHost ? pe.guest_sets : pe.host_sets;
+            server = (pe.server === pvpRole) ? 'me' : 'ai';
+            if (state === 'playing' || state === 'serve_wait') {
+              state = 'point_pause';
+              pointPauseTimer = 0.80;
+              sfxPoint(iWonPt);
+              addPopup(ball.x, 0.35, Math.max(-1.2, Math.min(1.2, ball.z)), iWonPt ? 'POINT!' : 'MISS', iWonPt ? '#34d399' : '#ff4d5e');
+            }
+            updateHUD();
+            if (setsMeVal >= 2) setTimeout(() => showGameOver(true), 650);
+            else if (setsAiVal >= 2) setTimeout(() => showGameOver(false), 650);
+          }
+        }
       }
     } catch (_) {}
+    finally {
+      pvpSyncInFlight = false;
+    }
   }
 
   function isEndAdmin() {
@@ -2084,6 +2168,17 @@ canvas#court {
     addRing(ball.x, 0.20, ball.z, '#ff4d5e', 0.45);
     addPopup(player.x, 0.45, -0.8, '⚡ END SMASH!', '#ffd426');
     showShotBadge('⚡ END SMASH!', '#ffd426');
+    if (isPvpDuel) {
+      pvpShotSeq++;
+      syncDuel(false, {
+        shot: {
+          seq: pvpShotSeq, x: ball.x, y: ball.y, z: ball.z,
+          vx: ball.vx, vy: ball.vy, vz: ball.vz,
+          spin: ball.spin, sideSpin: ball.sideSpin,
+          color: ball.color, isServeFirstBounce: false, isEndSmash: true, label: '⚡ END SMASH!'
+        }
+      });
+    }
   }
 
   function awardPoint(winner, reason) {
@@ -2102,7 +2197,6 @@ canvas#court {
       scoreAi++;
       addPopup(ball.x, 0.35, Math.max(-1.2, Math.min(1.2, ball.z)), reason || 'MISS', '#ff4d5e');
     }
-    if (activeDuelCode) syncDuel(false);
 
     if (mode === 'rally') {
       if (winner === 'ai') {
@@ -2114,6 +2208,44 @@ canvas#court {
     }
 
     const totalPts = scoreMe + scoreAi;
+    if (isPvpDuel) {
+      const hostTurn = (scoreMe >= 10 && scoreAi >= 10)
+        ? (totalPts % 2 === 0)
+        : (Math.floor(totalPts / 2) % 2 === 0);
+      const nextServerRole = hostTurn ? 'host' : 'guest';
+      server = (nextServerRole === pvpRole) ? 'me' : 'ai';
+
+      const meWonSet = scoreMe >= 11 && scoreMe - scoreAi >= 2;
+      const aiWonSet = scoreAi >= 11 && scoreAi - scoreMe >= 2;
+      if (meWonSet) { setsMeVal++; scoreMe = 0; scoreAi = 0; }
+      else if (aiWonSet) { setsAiVal++; scoreMe = 0; scoreAi = 0; }
+
+      lastPointSeq++;
+      const hostScore = pvpRole === 'host' ? scoreMe : scoreAi;
+      const guestScore = pvpRole === 'host' ? scoreAi : scoreMe;
+      const hostSets = pvpRole === 'host' ? setsMeVal : setsAiVal;
+      const guestSets = pvpRole === 'host' ? setsAiVal : setsMeVal;
+      const winRole = winner === 'me' ? pvpRole : (pvpRole === 'host' ? 'guest' : 'host');
+      syncDuel(setsMeVal >= 2 || setsAiVal >= 2, {
+        point_event: {
+          seq: lastPointSeq,
+          winner: winRole,
+          host_score: hostScore,
+          guest_score: guestScore,
+          host_sets: hostSets,
+          guest_sets: guestSets,
+          server: nextServerRole
+        }
+      });
+
+      updateHUD();
+      if (setsMeVal >= 2) { setTimeout(() => showGameOver(true), 650); return; }
+      if (setsAiVal >= 2) { setTimeout(() => showGameOver(false), 650); return; }
+      return;
+    }
+
+    if (activeDuelCode) syncDuel(false);
+
     if (scoreMe >= 10 && scoreAi >= 10) {
       server = totalPts % 2 === 0 ? 'me' : 'ai';
     } else {
@@ -2310,6 +2442,17 @@ canvas#court {
     addSparks(ball.x, ball.y, ball.z, shotColor === '#ffffff' ? timingColor : shotColor, kind === 'drive' ? 12 : 6);
     addPopup(ball.x, ball.y + 0.22, ball.z, `${techName} · ${timing}`, shotColor === '#ffffff' ? timingColor : shotColor);
     showShotBadge(`${techName} · ${timing}`, shotColor === '#ffffff' ? timingColor : shotColor);
+    if (isPvpDuel) {
+      pvpShotSeq++;
+      syncDuel(false, {
+        shot: {
+          seq: pvpShotSeq, x: ball.x, y: ball.y, z: ball.z,
+          vx: ball.vx, vy: ball.vy, vz: ball.vz,
+          spin: ball.spin, sideSpin: ball.sideSpin,
+          color: ball.color, isServeFirstBounce: false, isEndSmash: false, label: `${techName}`
+        }
+      });
+    }
     updateHUD();
     return true;
   }
@@ -2416,8 +2559,8 @@ canvas#court {
     }
 
     if (activeDuelCode && (state === 'playing' || state === 'serve_wait')) {
-      duelSyncTimer += dt;
-      if (duelSyncTimer > 2.5) { duelSyncTimer = 0; syncDuel(false); }
+      const intervalMs = isPvpDuel ? 180 : 2500;
+      if (performance.now() - pvpLastSyncMs > intervalMs) syncDuel(false);
     }
 
     const eqRacket = getEquippedItem('racket');
@@ -2440,9 +2583,13 @@ canvas#court {
       if (server === 'me') {
         ball.x = Math.max(-0.48, Math.min(0.48, player.x));
         ball.y = 0.22 + Math.sin(performance.now() * 0.006) * 0.025;
-      } else {
+      } else if (!isPvpDuel) {
         aiServeTimer -= dt;
         if (aiServeTimer <= 0) startServeToss('ai');
+      } else {
+        ai.prevX = ai.x;
+        ai.x += (pvpOppTargetX - ai.x) * Math.min(1, dt * 14);
+        ai.vx = (ai.x - ai.prevX) / Math.max(0.001, dt);
       }
       return;
     }
@@ -2474,13 +2621,19 @@ canvas#court {
 
     const d = DIFFS[diff];
     ai.prevX = ai.x;
-    const aiTargetX = ball.vz > 0 ? Math.max(-0.92, Math.min(0.92, ball.x)) : 0;
-    const dxAi = aiTargetX - ai.x;
-    const maxStep = d.aiSpeed * dt;
-    ai.x += Math.abs(dxAi) > maxStep ? Math.sign(dxAi) * maxStep : dxAi;
-    ai.vx = (ai.x - ai.prevX) / Math.max(0.001, dt);
-    const aiTargetZ = (ball.vz > 0 && ball.z > 0 && ball.z < 0.92) ? Math.max(1.12, ball.z + 0.35) : 1.62;
-    ai.z += (aiTargetZ - ai.z) * Math.min(1, dt * 8);
+    if (isPvpDuel) {
+      ai.x += (pvpOppTargetX - ai.x) * Math.min(1, dt * 14);
+      ai.vx = (ai.x - ai.prevX) / Math.max(0.001, dt);
+      ai.z += (1.62 - ai.z) * Math.min(1, dt * 8);
+    } else {
+      const aiTargetX = ball.vz > 0 ? Math.max(-0.92, Math.min(0.92, ball.x)) : 0;
+      const dxAi = aiTargetX - ai.x;
+      const maxStep = d.aiSpeed * dt;
+      ai.x += Math.abs(dxAi) > maxStep ? Math.sign(dxAi) * maxStep : dxAi;
+      ai.vx = (ai.x - ai.prevX) / Math.max(0.001, dt);
+      const aiTargetZ = (ball.vz > 0 && ball.z > 0 && ball.z < 0.92) ? Math.max(1.12, ball.z + 0.35) : 1.62;
+      ai.z += (aiTargetZ - ai.z) * Math.min(1, dt * 8);
+    }
 
     const grav = -5.8 - ball.spin * 0.95;
     ball.vy += grav * dt;
@@ -2533,7 +2686,7 @@ canvas#court {
       }
     }
 
-    if (!ball.isEndSmash && ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 0.42 && ball.z <= 1.72) {
+    if (!isPvpDuel && !ball.isEndSmash && ball.lastHitter === 'me' && ball.vz > 0 && ball.z >= 0.42 && ball.z <= 1.72) {
       if (ball.bouncedOpponentHalf && Math.abs(ball.x - ai.x) < 0.65) executeAiHit();
     }
 
@@ -2976,11 +3129,11 @@ canvas#court {
 
     const isHost = duel.host_id === myProfile.user_id;
     const oppName = isHost ? (duel.guest_name || '상대') : duel.host_name;
+    isPvpDuel = true;
+    pvpRole = isHost ? 'host' : 'guest';
     rankedOpponent = {
       user_id: isHost ? duel.guest_id : duel.host_id,
-      nickname: oppName,
-      bot_diff: 'hard',
-      bot_drive: 0.38
+      nickname: oppName
     };
     errEl.textContent = '';
     document.getElementById('matchmakingBox').classList.add('hidden');
@@ -3080,6 +3233,8 @@ canvas#court {
 
   document.getElementById('btnStart').addEventListener('click', () => {
     initAudio();
+    isPvpDuel = false;
+    pvpRole = null;
     rankedOpponent = null;
     activeDuelCode = null;
     startNewGame();
