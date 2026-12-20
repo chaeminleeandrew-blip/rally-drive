@@ -1,0 +1,697 @@
+// RALLY DRIVE — Vercel Serverless API backed by Upstash Redis (Vercel Marketplace "Upstash for Redis", Free plan).
+// No npm dependencies: talks to the Upstash REST API directly with the built-in fetch.
+//
+// Routes (all under /api):
+//   GET  /api/load           -> { shop, leaderboard, player? }
+//   GET  /api/me             -> { player, leaderboard }
+//   POST /api/nickname       -> { nickname } => { player, leaderboard }
+//   POST /api/match          -> { won, diff, max_rally, perfects, is_ranked, is_duel, opponent_id } => { player, leaderboard, reward }
+//   POST /api/buy            -> { item_id } => { player }
+//   POST /api/duel/enter     -> charges the 30 coin entry fee => { player }
+//   POST /api/duel/matchmake -> finds a waiting opponent or opens a room => { duel, matched }
+//   GET  /api/duel/poll?code=... -> { duel }
+//   POST /api/duel/cancel    -> { code } => { ok: true }
+//   POST /api/duel/create    -> opens a room with a 4-digit code => { duel }
+//   POST /api/duel/join      -> { code } => { duel }
+//   POST /api/duel/sync      -> { code, score, best_rally, finished } => { duel }
+//   GET  /api/health         -> { ok, db }
+//
+// The web client identifies a player with the X-User-Id header (a persistent UUID kept in localStorage).
+
+const SHOP_ITEMS = [
+  // Rackets
+  { id: 'racket_red', type: 'racket', name: '클래식 레드', price: 0, color: '#ef4444', perk: '기본 밸런스', stat: { power: 1.0, spin: 1.0, stam: 1.0 } },
+  { id: 'racket_carbon', type: 'racket', name: '카본 블랙', price: 120, color: '#1e293b', perk: '스매시 파워 +8%', stat: { power: 1.08, spin: 1.0, stam: 1.0 } },
+  { id: 'racket_neon', type: 'racket', name: '네온 퍼플', price: 220, color: '#a855f7', perk: '톱스핀/횡회전 +12%', stat: { power: 1.02, spin: 1.12, stam: 1.0 } },
+  { id: 'racket_gold', type: 'racket', name: '챔피언 골드', price: 380, color: '#f59e0b', perk: '스태미나 회복 +20%', stat: { power: 1.05, spin: 1.05, stam: 1.2 } },
+  // Balls
+  { id: 'ball_white', type: 'ball', name: '3성 화이트', price: 0, color: '#ffffff', perk: '기본 공인구' },
+  { id: 'ball_cyan', type: 'ball', name: '네온 시안', price: 90, color: '#38bdf8', perk: '시원한 시안 잔상' },
+  { id: 'ball_gold', type: 'ball', name: '골든 스타', price: 180, color: '#ffd426', perk: '황금빛 궤적' },
+  { id: 'ball_fire', type: 'ball', name: '파이어볼', price: 300, color: '#ff4d5e', perk: '불꽃 스파크 궤적' },
+  // Tables
+  { id: 'table_blue', type: 'table', name: '프로 코발트', price: 0, top: '#114bc4', bot: '#2979ff', side: '#082463', perk: '기본 아레나' },
+  { id: 'table_green', type: 'table', name: '에메랄드 마스터', price: 150, top: '#065f46', bot: '#10b981', side: '#064e3b', perk: '클래식 그린 코트' },
+  { id: 'table_dark', type: 'table', name: '미드나잇 골드', price: 280, top: '#18181b', bot: '#3f3f46', side: '#09090b', perk: '블랙 코트' },
+  { id: 'table_cyber', type: 'table', name: '사이버 바이올렛', price: 350, top: '#4c1d95', bot: '#7c3aed', side: '#2e1065', perk: '네온 퍼플 코트' },
+];
+
+const DEFAULT_INVENTORY = ['racket_red', 'ball_white', 'table_blue'];
+const PLAYERS_SET_KEY = 'rd:players';
+const DUELS_KEY = 'rd:duels';
+const DUEL_WAITING_TTL = 120; // seconds — stale waiting rooms are dropped (same as the Flask backend)
+const DUEL_ROOM_TTL = 7200; // seconds — finished/abandoned rooms are dropped after 2 hours
+const DUEL_ENTRY_FEE = 30;
+
+const REST_URL = String(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
+const REST_TOKEN = String(process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '');
+
+function nowSec() {
+  return Math.floor(Date.now() / 1000);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// --- Upstash Redis REST ---
+async function redisCmd(...args) {
+  if (!REST_URL || !REST_TOKEN) {
+    throw new Error('Redis 환경변수(KV_REST_API_URL / KV_REST_API_TOKEN)가 없습니다.');
+  }
+  const res = await fetch(REST_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${REST_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(args.map((a) => String(a))),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) {
+    throw new Error(`Redis HTTP ${res.status}`);
+  }
+  if (data.error) {
+    throw new Error(`Redis error: ${data.error}`);
+  }
+  return data.result;
+}
+
+// Short distributed lock so concurrent write requests cannot clobber each other's JSON documents.
+async function withLock(name, fn) {
+  const key = `rd:lock:${name}`;
+  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  let locked = false;
+  for (let i = 0; i < 40; i++) {
+    const r = await redisCmd('SET', key, token, 'NX', 'PX', '4000');
+    if (r === 'OK') {
+      locked = true;
+      break;
+    }
+    await sleep(50 + Math.floor(Math.random() * 70));
+  }
+  if (!locked) throw new Error('잠시 후 다시 시도해 주세요. (lock timeout)');
+  try {
+    return await fn();
+  } finally {
+    try {
+      await redisCmd('DEL', key);
+    } catch (_) {}
+  }
+}
+
+// --- Helpers ---
+function getTier(xp) {
+  if (xp >= 2500) return 'Grandmaster';
+  if (xp >= 1800) return 'Master';
+  if (xp >= 1200) return 'Diamond';
+  if (xp >= 800) return 'Platinum';
+  if (xp >= 450) return 'Gold';
+  if (xp >= 200) return 'Silver';
+  return 'Bronze';
+}
+
+function toInt(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.trunc(n) : fallback;
+}
+
+function clampNonNeg(v, fallback = 0) {
+  return Math.max(0, toInt(v, fallback));
+}
+
+function defaultNickname(uid) {
+  const short = uid.length >= 4 ? uid.slice(-4).toUpperCase() : 'HERO';
+  return `플레이어_${short}`;
+}
+
+function playerKey(uid) {
+  return `rd:player:${uid}`;
+}
+
+function normalizePlayer(raw, uid) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const validIds = new Set(SHOP_ITEMS.map((i) => i.id));
+  let inv = Array.isArray(src.inventory)
+    ? src.inventory.filter((id) => typeof id === 'string' && validIds.has(id))
+    : [];
+  for (const id of DEFAULT_INVENTORY) {
+    if (!inv.includes(id)) inv.push(id);
+  }
+  const eqRaw = src.equipped && typeof src.equipped === 'object' ? src.equipped : {};
+  const pick = (val, type, fallback) => {
+    const item = SHOP_ITEMS.find((i) => i.id === val && i.type === type);
+    return item && inv.includes(val) ? val : fallback;
+  };
+  const nick =
+    typeof src.nickname === 'string' && src.nickname.trim()
+      ? src.nickname.trim().slice(0, 14)
+      : defaultNickname(uid);
+  return {
+    user_id: uid,
+    nickname: nick,
+    xp: clampNonNeg(src.xp, 100),
+    coins: clampNonNeg(src.coins, 60),
+    wins: clampNonNeg(src.wins, 0),
+    losses: clampNonNeg(src.losses, 0),
+    best_rally: clampNonNeg(src.best_rally, 0),
+    inventory: inv,
+    equipped: {
+      racket: pick(eqRaw.racket, 'racket', 'racket_red'),
+      ball: pick(eqRaw.ball, 'ball', 'ball_white'),
+      table: pick(eqRaw.table, 'table', 'table_blue'),
+    },
+    created_at: clampNonNeg(src.created_at, nowSec()),
+    updated_at: clampNonNeg(src.updated_at, nowSec()),
+  };
+}
+
+function playerOut(p) {
+  return {
+    user_id: p.user_id,
+    nickname: p.nickname,
+    xp: p.xp,
+    tier: getTier(p.xp),
+    coins: p.coins,
+    wins: p.wins,
+    losses: p.losses,
+    best_rally: p.best_rally,
+    is_bot: false,
+    bot_diff: p.xp >= 1200 ? 'hard' : 'normal',
+    bot_drive: 0.65,
+    inventory: p.inventory.slice(),
+    equipped: { ...p.equipped },
+    // Aliases matching the original Flask backend's player spec
+    owned_items: p.inventory.slice(),
+    equipped_paddle: p.equipped.racket,
+    equipped_ball: p.equipped.ball,
+    equipped_table: p.equipped.table,
+  };
+}
+
+async function readPlayer(uid) {
+  const s = await redisCmd('GET', playerKey(uid));
+  if (!s) return null;
+  try {
+    const parsed = JSON.parse(s);
+    if (parsed && typeof parsed === 'object') return normalizePlayer(parsed, uid);
+  } catch (_) {}
+  return null;
+}
+
+async function savePlayer(p) {
+  p.updated_at = nowSec();
+  await redisCmd('SET', playerKey(p.user_id), JSON.stringify(p));
+  await redisCmd('SADD', PLAYERS_SET_KEY, p.user_id);
+}
+
+async function ensurePlayer(uid) {
+  let p = await readPlayer(uid);
+  if (!p) {
+    p = normalizePlayer({ xp: 100, coins: 60 }, uid);
+    await savePlayer(p);
+  }
+  return p;
+}
+
+async function getLeaderboard() {
+  const ids = await redisCmd('SMEMBERS', PLAYERS_SET_KEY);
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+  const list = ids.filter((id) => typeof id === 'string' && id).slice(0, 1000);
+  const vals = await redisCmd('MGET', ...list.map((id) => playerKey(id)));
+  const players = [];
+  (vals || []).forEach((s, i) => {
+    if (!s) return;
+    try {
+      const parsed = JSON.parse(s);
+      if (parsed && typeof parsed === 'object') players.push(normalizePlayer(parsed, list[i]));
+    } catch (_) {}
+  });
+  players.sort((a, b) => {
+    if (b.xp !== a.xp) return b.xp - a.xp;
+    if (b.best_rally !== a.best_rally) return b.best_rally - a.best_rally;
+    return a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0;
+  });
+  return players.slice(0, 30).map((p, idx) => ({
+    rank: idx + 1,
+    user_id: p.user_id,
+    nickname: p.nickname,
+    xp: p.xp,
+    tier: getTier(p.xp),
+    wins: p.wins,
+    losses: p.losses,
+    best_rally: p.best_rally,
+    is_bot: false,
+    bot_diff: p.xp >= 1200 ? 'hard' : 'normal',
+    bot_drive: 0.65,
+  }));
+}
+
+// --- Duel rooms (stored as one JSON document so a single GET/SET keeps them consistent under the lock) ---
+async function readDuels() {
+  const s = await redisCmd('GET', DUELS_KEY);
+  if (!s) return {};
+  try {
+    const parsed = JSON.parse(s);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch (_) {}
+  return {};
+}
+
+async function saveDuels(duels) {
+  await redisCmd('SET', DUELS_KEY, JSON.stringify(duels));
+}
+
+function cleanDuels(duels, now) {
+  for (const code of Object.keys(duels)) {
+    const d = duels[code];
+    if (!d || typeof d !== 'object') {
+      delete duels[code];
+      continue;
+    }
+    const updated = toInt(d.updated_at, 0);
+    if (d.status === 'waiting' && updated < now - DUEL_WAITING_TTL) {
+      delete duels[code];
+    } else if (updated < now - DUEL_ROOM_TTL) {
+      delete duels[code];
+    }
+  }
+  return duels;
+}
+
+function newDuelCode(duels) {
+  for (let i = 0; i < 100; i++) {
+    const code = String(1000 + Math.floor(Math.random() * 9000));
+    if (!duels[code]) return code;
+  }
+  return String(1000 + (Date.now() % 9000));
+}
+
+function makeDuel(code, hostId, hostName, now) {
+  return {
+    code,
+    host_id: hostId,
+    host_name: hostName,
+    guest_id: null,
+    guest_name: null,
+    host_score: 0,
+    guest_score: 0,
+    host_rally: 0,
+    guest_rally: 0,
+    status: 'waiting',
+    updated_at: now,
+  };
+}
+
+function duelOut(d) {
+  return {
+    code: String(d.code),
+    host_id: d.host_id,
+    host_name: d.host_name,
+    guest_id: d.guest_id || null,
+    guest_name: d.guest_name || null,
+    host_score: toInt(d.host_score, 0),
+    guest_score: toInt(d.guest_score, 0),
+    host_rally: toInt(d.host_rally, 0),
+    guest_rally: toInt(d.guest_rally, 0),
+    status: d.status || 'waiting',
+    updated_at: toInt(d.updated_at, 0),
+  };
+}
+
+// --- HTTP helpers ---
+function send(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.end(JSON.stringify(payload));
+}
+
+async function readBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body);
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+  const raw = await new Promise((resolve) => {
+    let buf = '';
+    req.on('data', (chunk) => {
+      buf += chunk;
+      if (buf.length > 100000) req.destroy();
+    });
+    req.on('end', () => resolve(buf));
+    req.on('error', () => resolve(''));
+  });
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function getUid(req) {
+  const headers = req.headers || {};
+  let raw = headers['x-user-id'];
+  if (Array.isArray(raw)) raw = raw[0];
+  const uid = String(raw || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(uid)) return null;
+  return uid;
+}
+
+function wantUid(req, res) {
+  const uid = getUid(req);
+  if (!uid) {
+    send(res, 400, { error: 'X-User-Id 헤더가 필요합니다.' });
+    return null;
+  }
+  return uid;
+}
+
+// --- Route handlers ---
+async function handleLoad(req, res) {
+  const uid = getUid(req);
+  let player = null;
+  if (uid) {
+    const p = await ensurePlayer(uid);
+    player = playerOut(p);
+  }
+  const leaderboard = await getLeaderboard();
+  return send(res, 200, { shop: SHOP_ITEMS, leaderboard, player });
+}
+
+async function handleMe(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const p = await ensurePlayer(uid);
+  const leaderboard = await getLeaderboard();
+  return send(res, 200, { player: playerOut(p), leaderboard });
+}
+
+async function handleNickname(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const body = await readBody(req);
+  const nick = String(body.nickname == null ? '' : body.nickname).trim().slice(0, 14);
+  if (!nick) return send(res, 400, { error: '닉네임을 입력해 주세요.' });
+  const player = await withLock(`p:${uid}`, async () => {
+    const p = await ensurePlayer(uid);
+    p.nickname = nick;
+    await savePlayer(p);
+    return p;
+  });
+  const leaderboard = await getLeaderboard();
+  return send(res, 200, { player: playerOut(player), leaderboard });
+}
+
+async function handleMatch(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const body = await readBody(req);
+  const won = Boolean(body.won);
+  const maxRally = clampNonNeg(body.max_rally, 0);
+  const perfects = clampNonNeg(body.perfects, 0);
+  const diff = String(body.diff || 'normal');
+  const isRanked = Boolean(body.is_ranked);
+  const isDuel = Boolean(body.is_duel);
+  const opponentId = typeof body.opponent_id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.opponent_id)
+    ? body.opponent_id
+    : null;
+
+  const diffMult = { easy: 1.0, normal: 1.35, hard: 1.8, impossible: 2.4 }[diff] || 1.2;
+  let baseXp = won ? 35 : 12;
+  if ((isRanked || isDuel) && won) baseXp += 30;
+  const xpGain = Math.floor((baseXp + maxRally * 1.5 + perfects * 3) * diffMult);
+  const coinGain = isDuel ? (won ? 60 : 0) : (won ? 30 : 0);
+
+  const updated = await withLock(`p:${uid}`, async () => {
+    const p = await ensurePlayer(uid);
+    p.xp += xpGain;
+    p.coins += coinGain;
+    if (won) p.wins += 1;
+    else p.losses += 1;
+    p.best_rally = Math.max(p.best_rally, maxRally);
+    await savePlayer(p);
+    return p;
+  });
+
+  // Ranked win against another real player: that rival loses a little XP (same as the Flask backend).
+  if (isRanked && won && opponentId && opponentId !== uid) {
+    try {
+      await withLock(`p:${opponentId}`, async () => {
+        const rival = await readPlayer(opponentId);
+        if (!rival) return;
+        rival.xp = Math.max(50, rival.xp - 15);
+        rival.losses += 1;
+        await savePlayer(rival);
+      });
+    } catch (_) {}
+  }
+
+  const leaderboard = await getLeaderboard();
+  return send(res, 200, {
+    player: playerOut(updated),
+    leaderboard,
+    reward: { xp: xpGain, coins: coinGain },
+  });
+}
+
+async function handleBuy(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const body = await readBody(req);
+  const itemId = String(body.item_id || '');
+  const item = SHOP_ITEMS.find((i) => i.id === itemId);
+  if (!item) return send(res, 404, { error: '상품을 찾을 수 없어요.' });
+
+  const outcome = await withLock(`p:${uid}`, async () => {
+    const p = await ensurePlayer(uid);
+    if (p.inventory.includes(itemId)) {
+      p.equipped[item.type] = itemId;
+      await savePlayer(p);
+      return { player: p };
+    }
+    if (p.coins < item.price) return { error: '코인이 부족해요.' };
+    p.coins -= item.price;
+    p.inventory.push(itemId);
+    p.equipped[item.type] = itemId;
+    await savePlayer(p);
+    return { player: p };
+  });
+
+  if (outcome.error) return send(res, 400, { error: outcome.error });
+  return send(res, 200, { player: playerOut(outcome.player) });
+}
+
+async function handleDuelEnter(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const outcome = await withLock(`p:${uid}`, async () => {
+    const p = await ensurePlayer(uid);
+    if (p.coins < DUEL_ENTRY_FEE) return { error: '참가비 30코인이 부족해요.' };
+    p.coins -= DUEL_ENTRY_FEE;
+    await savePlayer(p);
+    return { player: p };
+  });
+  if (outcome.error) return send(res, 400, { error: outcome.error });
+  return send(res, 200, { player: playerOut(outcome.player) });
+}
+
+async function handleDuelMatchmake(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const p = await ensurePlayer(uid);
+  const now = nowSec();
+
+  const result = await withLock('duels', async () => {
+    const duels = cleanDuels(await readDuels(), now);
+
+    // 1) Join another player's waiting room if there is one.
+    const waiting = Object.values(duels)
+      .filter((d) => d && d.status === 'waiting' && d.host_id !== uid)
+      .sort((a, b) => toInt(b.updated_at, 0) - toInt(a.updated_at, 0))[0];
+    if (waiting) {
+      waiting.guest_id = uid;
+      waiting.guest_name = p.nickname;
+      waiting.status = 'active';
+      waiting.updated_at = now;
+      await saveDuels(duels);
+      return { duel: duelOut(waiting), matched: true };
+    }
+
+    // 2) Refresh own waiting room if one exists.
+    const own = Object.values(duels).find((d) => d && d.status === 'waiting' && d.host_id === uid);
+    if (own) {
+      own.host_name = p.nickname;
+      own.updated_at = now;
+      await saveDuels(duels);
+      return { duel: duelOut(own), matched: false };
+    }
+
+    // 3) Otherwise open a new room with a 4-digit code.
+    const code = newDuelCode(duels);
+    duels[code] = makeDuel(code, uid, p.nickname, now);
+    await saveDuels(duels);
+    return { duel: duelOut(duels[code]), matched: false };
+  });
+
+  return send(res, 200, result);
+}
+
+async function handleDuelPoll(req, res, query) {
+  const code = String(query.code || '').trim();
+  if (!code) return send(res, 400, { error: '방 코드가 필요합니다.' });
+  const duels = await readDuels();
+  const d = duels[code];
+  if (!d) return send(res, 404, { error: '방을 찾을 수 없어요.' });
+  return send(res, 200, { duel: duelOut(d) });
+}
+
+async function handleDuelCancel(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const body = await readBody(req);
+  const code = String(body.code || '').trim();
+  await withLock('duels', async () => {
+    const duels = await readDuels();
+    const d = duels[code];
+    if (d && d.host_id === uid && d.status === 'waiting') {
+      delete duels[code];
+      await saveDuels(duels);
+    }
+  });
+  return send(res, 200, { ok: true });
+}
+
+async function handleDuelCreate(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const p = await ensurePlayer(uid);
+  const now = nowSec();
+  const duel = await withLock('duels', async () => {
+    const duels = cleanDuels(await readDuels(), now);
+    const code = newDuelCode(duels);
+    duels[code] = makeDuel(code, uid, p.nickname, now);
+    await saveDuels(duels);
+    return duelOut(duels[code]);
+  });
+  return send(res, 200, { duel });
+}
+
+async function handleDuelJoin(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const p = await ensurePlayer(uid);
+  const body = await readBody(req);
+  const code = String(body.code || '').trim();
+  if (!code) return send(res, 400, { error: '방 번호를 입력해 주세요.' });
+  const now = nowSec();
+
+  const outcome = await withLock('duels', async () => {
+    const duels = await readDuels();
+    const d = duels[code];
+    if (!d) return { status: 404, error: '방 번호를 찾을 수 없어요.' };
+    if (d.status === 'finished') return { status: 409, error: '이미 종료된 방이에요.' };
+    if (d.host_id !== uid && !d.guest_id) {
+      d.guest_id = uid;
+      d.guest_name = p.nickname;
+      d.status = 'active';
+      d.updated_at = now;
+      await saveDuels(duels);
+    }
+    return { duel: duelOut(d) };
+  });
+
+  if (outcome.error) return send(res, outcome.status || 400, { error: outcome.error });
+  return send(res, 200, { duel: outcome.duel });
+}
+
+async function handleDuelSync(req, res) {
+  const uid = wantUid(req, res);
+  if (!uid) return;
+  const body = await readBody(req);
+  const code = String(body.code || '').trim();
+  const score = clampNonNeg(body.score, 0);
+  const bestRally = clampNonNeg(body.best_rally, 0);
+  const finished = Boolean(body.finished);
+  const now = nowSec();
+
+  const outcome = await withLock('duels', async () => {
+    const duels = await readDuels();
+    const d = duels[code];
+    if (!d) return { status: 404, error: '방이 종료되었어요.' };
+    if (d.host_id === uid) {
+      d.host_score = score;
+      d.host_rally = Math.max(toInt(d.host_rally, 0), bestRally);
+    } else if (d.guest_id === uid) {
+      d.guest_score = score;
+      d.guest_rally = Math.max(toInt(d.guest_rally, 0), bestRally);
+    }
+    if (finished) d.status = 'finished';
+    d.updated_at = now;
+    await saveDuels(duels);
+    return { duel: duelOut(d) };
+  });
+
+  if (outcome.error) return send(res, outcome.status || 400, { error: outcome.error });
+  return send(res, 200, { duel: outcome.duel });
+}
+
+// --- Entry point ---
+module.exports = async function handler(req, res) {
+  try {
+    const method = String(req.method || 'GET').toUpperCase();
+    const url = new URL(req.url || '/', 'http://localhost');
+    const query = {};
+    url.searchParams.forEach((v, k) => {
+      query[k] = v;
+    });
+
+    // Path under /api/ (works for both /api/<route> and the catch-all [...path] parameter)
+    let sub = '';
+    const m = url.pathname.match(/^\/api(?:\/(.*))?$/);
+    if (m) {
+      sub = (m[1] || '').replace(/\/+$/, '');
+    } else if (req.query && req.query.path) {
+      sub = Array.isArray(req.query.path) ? req.query.path.join('/') : String(req.query.path);
+    }
+    sub = sub.toLowerCase();
+
+    if (method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.setHeader('Allow', 'GET, POST, OPTIONS');
+      res.end();
+      return;
+    }
+
+    if (sub === '' || sub === 'health') {
+      return send(res, 200, { ok: true, service: 'rally-drive-api', db: Boolean(REST_URL && REST_TOKEN) });
+    }
+    if (sub === 'load' && method === 'GET') return await handleLoad(req, res);
+    if (sub === 'me' && method === 'GET') return await handleMe(req, res);
+    if (sub === 'nickname' && method === 'POST') return await handleNickname(req, res);
+    if (sub === 'match' && method === 'POST') return await handleMatch(req, res);
+    if (sub === 'buy' && method === 'POST') return await handleBuy(req, res);
+    if (sub === 'duel/enter' && method === 'POST') return await handleDuelEnter(req, res);
+    if (sub === 'duel/matchmake' && method === 'POST') return await handleDuelMatchmake(req, res);
+    if (sub === 'duel/poll' && method === 'GET') return await handleDuelPoll(req, res, query);
+    if (sub === 'duel/cancel' && method === 'POST') return await handleDuelCancel(req, res);
+    if (sub === 'duel/create' && method === 'POST') return await handleDuelCreate(req, res);
+    if (sub === 'duel/join' && method === 'POST') return await handleDuelJoin(req, res);
+    if (sub === 'duel/sync' && method === 'POST') return await handleDuelSync(req, res);
+
+    return send(res, 404, { error: '존재하지 않는 API예요.' });
+  } catch (err) {
+    return send(res, 500, {
+      error: '서버 오류가 발생했어요.',
+      detail: err && err.message ? String(err.message) : String(err),
+    });
+  }
+};

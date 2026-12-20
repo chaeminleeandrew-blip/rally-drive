@@ -1,9 +1,10 @@
 # RALLY DRIVE — 3D Table Tennis
 
-3D 탁구 아케이드 게임의 정적 웹 버전입니다. 피클(Pickle) 앱 안의 미니앱 `rally-drive`를 GitHub Pages에서 바로 열 수 있도록 옮겼습니다.
+3D 탁구 아케이드 게임의 웹 버전입니다. 피클(Pickle) 앱 안의 미니앱 `rally-drive`를 웹에서 바로 열 수 있도록 옮기고, Vercel 서버리스 API + 무료 Upstash Redis DB로 실제 온라인 대전·글로벌 랭킹·코인/XP/상점/닉네임 저장을 지원합니다.
 
-- 라이브: https://chaeminleeandrew-blip.github.io/rally-drive/
-- 구성: 단일 `index.html` (외부 라이브러리·백엔드 없음, 100% 클라이언트)
+- 라이브: https://rally-drive.vercel.app/
+- 구성: `index.html`(100% 클라이언트 게임) + `api/[...path].js`(Vercel Serverless Function) + Upstash Redis (Vercel Marketplace "Upstash for Redis", Free 플랜 $0)
+- 의존성 없음: 서버 함수는 Node 내장 `fetch`로 Upstash REST API를 직접 호출
 
 ## 게임 기능
 
@@ -13,6 +14,7 @@
 - 모드: 11점 매치(3판 2선승) / 무한 랠리
 - AI 난이도: Easy · Normal · Hard · Impossible
 - 상점: 라켓 4종 · 공 4종 · 테이블 4종 (코인으로 구매 → 즉시 장착)
+- 온라인 대전: 🪙 30 참가비, 상대 유저 매치메이킹 / 4자리 방 번호 참가 / 점수 실시간 동기화, 승리 시 🪙 60
 - 성능: 배경 `bgCanvas` 캐싱, `backdrop-filter` 미사용 (iOS Safari/Chrome 60fps 지향)
 
 ## 조작
@@ -20,11 +22,36 @@
 - 모바일: 화면 드래그로 이동, 아래 스킬 버튼 또는 스와이프로 기술 발동
 - 데스크톱: `←/→` 또는 `A/D` 이동, `↑/W` 톱스핀, `↓/S` 커트, `Space` 블록
 
-## 저장 방식 (정적 호스팅)
+## 유저 식별 · 저장 방식 (Vercel 서버 모드)
 
-- 백엔드(Flask API)가 없는 GitHub Pages에서는 플레이어 기록을 브라우저 `localStorage`에 저장합니다.
-  - 키 `rally_drive_profile_v1`: `nickname`, `xp`, `coins`, `wins`, `losses`, `best_rally`, `unlocked_items`, `equipped_paddle`, `equipped_ball`, `equipped_arena`
-  - 난이도별 최고 랠리: `rally_best_<difficulty>`
-- 상점 구매·장착, 경기 결과(XP/코인), 닉네임 변경은 백엔드가 없을 때 즉시 로컬에 저장됩니다.
-- **한계**: 실시간 글로벌 온라인 매칭·랭킹은 별도 서버/DB가 필요합니다. 웹 버전은 내 브라우저 기록이 저장되며, 글로벌 실시간 매칭·랭킹은 Vercel/DB 연동 시 확장 가능합니다. 랭킹·온라인 대전 탭에는 이 안내가 표시되며, 경기 탭의 AI 연습·랭크 매치는 즉시 플레이할 수 있습니다.
-- 백엔드 API(`api/me`, `api/match`, `api/buy`, `api/nickname`, `api/duel/*`)가 응답하면 그대로 서버 모드로 동작하도록 이중화되어 있습니다.
+- 브라우저 `localStorage`의 `rally_drive_uid_v1`에 영구 UUID를 만들어 두고, 모든 API 요청에 `X-User-Id` 헤더로 보냅니다. 서버는 이 `user_id` 기준으로 DB(Upstash Redis)에 프로필을 생성/조회합니다.
+- 저장 항목: 닉네임, XP·티어, 코인, 승/패, 최고 랠리, 보유/장착 장비. 글로벌 랭킹에는 실제 접속한 유저만 기록됩니다(봇 없음).
+- 코인 규칙: 봇전 승리 +30코인(패배 0) / 온라인 대전 참가비 −30코인(`api/duel/enter`)·승리 +60코인(패배 0).
+
+## API (`api/[...path].js`)
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| GET | `/api/load` | 상점 카탈로그(12종), 랭킹, 내 프로필(`X-User-Id`가 있으면) |
+| GET | `/api/me` | 내 프로필 + 랭킹 |
+| POST | `/api/nickname` | `{ nickname }` 닉네임 변경 |
+| POST | `/api/match` | 경기 결과 반영 (XP/코인/전적/최고 랠리) |
+| POST | `/api/buy` | `{ item_id }` 구매 또는 보유 장비 장착 |
+| POST | `/api/duel/enter` | 온라인 대전 참가비 30코인 차감 (부족 시 400) |
+| POST | `/api/duel/matchmake` | 대기 중인 상대 방에 입장(`matched=true`) 또는 4자리 코드 방 생성 |
+| GET | `/api/duel/poll?code=...` | 방 상태 조회 |
+| POST | `/api/duel/cancel` | `{ code }` 대기 중인 내 방 삭제 |
+| POST | `/api/duel/create` | 방 생성 |
+| POST | `/api/duel/join` | `{ code }` 코드로 입장 |
+| POST | `/api/duel/sync` | `{ code, score, best_rally, finished }` 점수 동기화 |
+| GET | `/api/health` | API·DB 연결 상태 |
+
+### 환경변수 (Vercel 프로젝트 `rally-drive`에 자동 주입됨)
+
+- `KV_REST_API_URL`, `KV_REST_API_TOKEN` (Upstash for Redis 연결 시 Vercel Marketplace가 주입)
+
+### DB 구조 (Upstash Redis)
+
+- `rd:player:<user_id>` — 유저 프로필 JSON
+- `rd:players` — 전체 유저 ID Set (랭킹 산출용)
+- `rd:duels` — 대전 방 JSON 문서 (방 코드 → 방 정보, 120초 지난 waiting 방 자동 정리)

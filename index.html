@@ -948,7 +948,7 @@ canvas#court {
 
       <!-- Tab: Online Duel -->
       <div class="tab-panel" id="tab-online">
-        <div class="web-note" id="onlineNote">
+        <div class="web-note" id="onlineNote" hidden>
           <strong>🌐 웹 버전 온라인 대전 안내</strong>
           웹 버전은 내 브라우저 기록이 저장되며, 글로벌 실시간 매칭·랭킹은 Vercel/DB 연동 시 확장 가능합니다. 지금은 <em>경기</em> 탭에서 AI 상대로 연습·랭크 매치를 바로 즐길 수 있어요.
         </div>
@@ -956,9 +956,10 @@ canvas#court {
           <div class="duel-box">
             <div class="section-label">온라인 매치메이킹</div>
             <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">
-              상대 유저를 찾은 뒤 매칭되면 경기가 시작돼요. (상단 ⋯ → Share로 친구를 초대해 같이 플레이)
+              상대 유저를 찾은 뒤 매칭되면 경기가 시작돼요. <strong style="color:var(--accent);">참가비 🪙 30 · 승리 시 🪙 60 획득!</strong>
             </p>
-            <button class="primary-btn" id="btnFindMatch">🔍 상대 유저 찾기</button>
+            <button class="primary-btn" id="btnFindMatch">🔍 상대 유저 찾기 (🪙 30)</button>
+            <div id="duelErrText" style="font-size:12px; font-weight:700; color:var(--danger); margin-top:6px; text-align:center;"></div>
             <div id="matchmakingBox" class="hidden" style="margin-top:10px; text-align:center;">
               <div id="matchStatusText" style="font-size:13px; font-weight:700; color:var(--accent); margin-bottom:8px;">상대 유저를 찾는 중...</div>
               <button class="secondary-btn" id="btnCancelMatch" style="margin-top:0;">찾기 취소</button>
@@ -1113,6 +1114,23 @@ canvas#court {
   let activeDuelCode = null;
   let duelSyncTimer = 0;
 
+  // --- Persistent web user id: created once in localStorage and sent as X-User-Id on every API call ---
+  const UID_KEY = 'rally_drive_uid_v1';
+  function getOrCreateUid() {
+    let uid = null;
+    try { uid = localStorage.getItem(UID_KEY); } catch (_) {}
+    if (!uid || !/^[A-Za-z0-9_-]{1,64}$/.test(uid)) {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        uid = window.crypto.randomUUID();
+      } else {
+        uid = 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
+      }
+      try { localStorage.setItem(UID_KEY, uid); } catch (_) {}
+    }
+    return uid;
+  }
+  const USER_ID = getOrCreateUid();
+
   // --- Local browser profile (static web fallback when no backend answers) ---
   const LOCAL_PROFILE_KEY = 'rally_drive_profile_v1';
   const LOCAL_USER_ID = 'local-player';
@@ -1251,11 +1269,14 @@ canvas#court {
     return { player: p, leaderboard: buildLocalLeaderboard(), reward: { xp: xpGain, coins: coinGain } };
   }
 
-  // Every backend call goes through here. Returns null when the response is not JSON
-  // (for example GitHub Pages answering 404 for /api/...), so the caller can fall back to localStorage.
+  // Every backend call goes through here. Sends the persistent X-User-Id header so the server
+  // creates/looks up this player's profile in the DB. Returns null when the response is not JSON
+  // (for example a static host answering 404 for /api/...), so the caller can fall back to localStorage.
   async function apiJson(path, options) {
     try {
-      const res = await fetch(path, options);
+      const opts = Object.assign({}, options || {});
+      opts.headers = Object.assign({}, opts.headers || {}, { 'X-User-Id': USER_ID });
+      const res = await fetch(path, opts);
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (!ct.includes('application/json')) return null;
       let data = null;
@@ -2563,17 +2584,32 @@ canvas#court {
     if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
   }
 
-  function startMatchedDuel(duel) {
+  async function startMatchedDuel(duel) {
     stopMatchmakingPoll();
     activeDuelCode = duel.code;
+    const errEl = document.getElementById('duelErrText');
+    // Online duel entry fee: 30 coins charged through api/duel/enter (winner earns +60 on api/match).
+    const enterRes = await apiJson('api/duel/enter', { method: 'POST' });
+    if (!enterRes || !enterRes.ok) {
+      const ed = (enterRes && enterRes.data) || {};
+      errEl.textContent = ed.error || '참가비 30코인이 부족해요.';
+      activeDuelCode = null;
+      document.getElementById('matchmakingBox').classList.add('hidden');
+      document.getElementById('btnFindMatch').classList.remove('hidden');
+      return;
+    }
+    const enterData = enterRes.data || {};
+    if (enterData.player) { myProfile = enterData.player; renderHubData(); }
+
     const isHost = duel.host_id === myProfile.user_id;
     const oppName = isHost ? (duel.guest_name || '상대') : duel.host_name;
     rankedOpponent = {
       user_id: isHost ? duel.guest_id : duel.host_id,
       nickname: oppName,
       bot_diff: 'hard',
-      bot_drive: 0.7
+      bot_drive: 0.38
     };
+    errEl.textContent = '';
     document.getElementById('matchmakingBox').classList.add('hidden');
     document.getElementById('btnFindMatch').classList.remove('hidden');
     mode = 'match';
@@ -2583,8 +2619,17 @@ canvas#court {
 
   document.getElementById('btnFindMatch').addEventListener('click', async () => {
     initAudio();
+    const errEl = document.getElementById('duelErrText');
+    if ((myProfile.coins || 0) < 30) {
+      errEl.textContent = '참가비 30코인이 부족해요! 봇전에서 이겨서 모아보세요.';
+      return;
+    }
+    errEl.textContent = '';
     const res = await apiJson('api/duel/matchmake', { method: 'POST' });
-    if (!res || !res.ok || !res.data || !res.data.duel) return;
+    if (!res || !res.ok || !res.data || !res.data.duel) {
+      if (res && res.data && res.data.error) errEl.textContent = res.data.error;
+      return;
+    }
     const d = res.data;
     if (d.matched || d.duel.status === 'active') {
       startMatchedDuel(d.duel);
@@ -2624,8 +2669,14 @@ canvas#court {
   });
 
   document.getElementById('btnJoinDuel').addEventListener('click', async () => {
+    const errEl = document.getElementById('duelErrText');
+    if ((myProfile.coins || 0) < 30) {
+      errEl.textContent = '참가비 30코인이 부족해요! 봇전에서 이겨서 모아보세요.';
+      return;
+    }
     const code = document.getElementById('duelCodeInput').value.trim();
     if (!code) return;
+    errEl.textContent = '';
     const res = await apiJson('api/duel/join', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2633,6 +2684,8 @@ canvas#court {
     });
     if (res && res.ok && res.data && res.data.duel) {
       startMatchedDuel(res.data.duel);
+    } else if (res && res.data && res.data.error) {
+      errEl.textContent = res.data.error;
     }
   });
 

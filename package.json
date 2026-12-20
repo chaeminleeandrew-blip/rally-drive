@@ -1,0 +1,9 @@
+{
+  "name": "rally-drive-web",
+  "version": "2.0.0",
+  "private": true,
+  "description": "RALLY DRIVE — 3D Table Tennis web build: static index.html + Vercel Serverless API (/api/*) backed by Upstash Redis (Free plan).",
+  "engines": {
+    "node": "20.x"
+  }
+}
