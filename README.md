@@ -3,7 +3,7 @@
 3D 탁구 아케이드 게임의 웹 버전입니다. 피클(Pickle) 앱 안의 미니앱 `rally-drive`를 웹에서 바로 열 수 있도록 옮기고, Vercel 서버리스 API + 무료 Upstash Redis DB로 실제 온라인 대전·글로벌 랭킹·코인/XP/상점/닉네임 저장을 지원합니다.
 
 - 라이브: https://rally-drive.vercel.app/
-- 구성: `index.html`(100% 클라이언트 게임) + `api/[...path].js`(Vercel Serverless Function) + Upstash Redis (Vercel Marketplace "Upstash for Redis", Free 플랜 $0)
+- 구성: `index.html`(100% 클라이언트 게임) + Vercel Serverless Functions(`api/[route].js`, `api/duel/[action].js` → 공용 로직 `lib/store.js`) + Upstash Redis (Vercel Marketplace "Upstash for Redis", Free 플랜 $0)
 - 의존성 없음: 서버 함수는 Node 내장 `fetch`로 Upstash REST API를 직접 호출
 
 ## 게임 기능
@@ -28,7 +28,7 @@
 - 저장 항목: 닉네임, XP·티어, 코인, 승/패, 최고 랠리, 보유/장착 장비. 글로벌 랭킹에는 실제 접속한 유저만 기록됩니다(봇 없음).
 - 코인 규칙: 봇전 승리 +30코인(패배 0) / 온라인 대전 참가비 −30코인(`api/duel/enter`)·승리 +60코인(패배 0).
 
-## API (`api/[...path].js`)
+## API (`api/[route].js`, `api/duel/[action].js` + `lib/store.js`)
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
