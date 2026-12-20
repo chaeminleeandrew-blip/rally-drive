@@ -1889,7 +1889,7 @@ canvas#court {
       if (kind === 'drive') {
         vz = 3.35 * (0.90 + d.speed * 0.08); spin = 2.0; landingZ = 1.02; label = 'FAST SERVE!'; color = '#ffd426';
       } else if (kind === 'sidespin') {
-        vz = 2.80 * (0.90 + d.speed * 0.08); spin = 1.0; sideSpin = dirX >= 0 ? -1.8 : 1.8; landingZ = 0.90; label = 'SIDESPIN SERVE!'; color = '#c084fc';
+        vz = 2.60 * (0.90 + d.speed * 0.08); spin = 1.1; sideSpin = dirX >= 0 ? -4.2 : 4.2; landingZ = 0.74; label = 'SIDESPIN SERVE!'; color = '#c084fc';
       } else if (kind === 'chop') {
         vz = 2.35 * (0.90 + d.speed * 0.08); spin = -1.4; landingZ = 0.58; label = 'SHORT BACKSPIN'; color = '#38bdf8';
       }
@@ -1901,7 +1901,7 @@ canvas#court {
       const t2 = Math.max(0.22, (landingZ - bounce1Z) / vzAfter);
       const totalT = t1 + t2;
       // Solve vx so ball lands near targetX after sideSpin curve (and bounce1 sideSpin kick)
-      ball.vx = (targetX - ball.x - 0.5 * (sideSpin * 1.15) * totalT * totalT - (sideSpin * 0.28) * t2) / totalT;
+      ball.vx = (targetX - ball.x - 0.5 * (sideSpin * 1.45) * totalT * totalT - (sideSpin * 0.42) * t2) / totalT;
       ball.vy = vy1; ball.vz = vz; ball.spin = spin; ball.sideSpin = sideSpin;
       ball.serveLandingZ = landingZ;
       ball.color = color; ball.lastHitter = 'me';
@@ -1922,7 +1922,7 @@ canvas#court {
       const vzAfter = vz * 1.05;
       const t2 = Math.max(0.22, Math.abs((-0.88 - bounce1Z) / vzAfter));
       const totalT = t1 + t2;
-      ball.vx = (targetX - ball.x - 0.5 * (sideSpin * 1.15) * totalT * totalT - (sideSpin * 0.28) * t2) / totalT;
+      ball.vx = (targetX - ball.x - 0.5 * (sideSpin * 1.45) * totalT * totalT - (sideSpin * 0.42) * t2) / totalT;
       ball.vy = vy1; ball.vz = vz; ball.spin = 0.6;
       ball.sideSpin = sideSpin;
       ball.serveLandingZ = -0.88;
@@ -2105,8 +2105,8 @@ canvas#court {
         techName = 'COUNTER!'; stamCost = Math.round(stamCost * 0.5); speedMul *= 1.08;
       }
     } else if (kind === 'sidespin') {
-      techName = 'SIDESPIN'; baseZ = 3.25 * stat.power; baseVy = 1.22; spinVal = 1.5 * stat.spin;
-      sideSpinVal = (dirX >= 0 ? -2.4 : 2.4) * stat.spin; landingZ = 0.92; shotColor = '#c084fc'; stamCost = 9;
+      techName = 'SIDESPIN'; baseZ = 2.85 * stat.power; baseVy = 1.22; spinVal = 1.6 * stat.spin;
+      sideSpinVal = (dirX >= 0 ? -4.8 : 4.8) * stat.spin; landingZ = 0.72; shotColor = '#c084fc'; stamCost = 9;
     } else if (kind === 'chop') {
       techName = 'CHOP'; baseZ = 2.60; baseVy = 1.66; spinVal = -2.4 * stat.spin;
       sideSpinVal = dirX * 0.5; landingZ = 0.70; shotColor = '#38bdf8'; stamCost = 4;
@@ -2136,7 +2136,7 @@ canvas#court {
       }
     }
 
-    ball.vx = (aimTargetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.15) * flightTime;
+    ball.vx = (aimTargetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.45) * flightTime;
     ball.vz = vz; ball.vy = vy; ball.spin = spinVal; ball.sideSpin = sideSpinVal;
     ball.color = shotColor === '#ffffff' ? (getEquippedItem('ball')?.color || '#ffffff') : shotColor;
     ball.lastHitter = 'me';
@@ -2191,7 +2191,7 @@ canvas#court {
       }
     }
 
-    ball.vx = (targetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.15) * flightTime;
+    ball.vx = (targetX - ball.x) / flightTime - 0.5 * (sideSpinVal * 1.45) * flightTime;
     ball.vz = vz; ball.vy = vy;
     ball.spin = spinVal;
     ball.sideSpin = sideSpinVal;
@@ -2287,7 +2287,7 @@ canvas#court {
 
     const grav = -5.8 - ball.spin * 0.95;
     ball.vy += grav * dt;
-    ball.vx += ball.sideSpin * 1.15 * dt;
+    ball.vx += ball.sideSpin * 1.45 * dt;
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
     ball.z += ball.vz * dt;
@@ -2306,7 +2306,7 @@ canvas#court {
       if (Math.abs(ball.x) <= TW && Math.abs(ball.z) <= TL) {
         ball.y = 0.025;
         ball.vz *= ball.spin > 0 ? 1.05 : 0.93;
-        ball.vx += ball.sideSpin * 0.28;
+        ball.vx += ball.sideSpin * 0.42;
         if (ball.isServeFirstBounce) {
           ball.isServeFirstBounce = false;
           const targetZ = ball.serveLandingZ ?? (ball.vz > 0 ? 0.92 : -0.88);
