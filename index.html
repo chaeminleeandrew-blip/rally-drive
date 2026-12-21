@@ -1173,7 +1173,7 @@ canvas#court {
       <div class="tab-panel" id="tab-club">
         <div id="clubOutBox">
           <div class="section-label">🌐 전체 클럽 목록 (누구나 자유 가입)</div>
-          <div class="list-stack" id="clubList" style="margin-bottom:12px;"></div>
+          <div class="list-stack" id="clubList" style="margin-bottom:12px;"><div style="color:var(--muted);font-size:12px;text-align:center;padding:12px;">클럽 목록 불러오는 중...</div></div>
           <div class="duel-box">
             <div class="section-label">새 클럽 만들기</div>
             <div class="input-row">
@@ -1646,6 +1646,10 @@ canvas#court {
       myProfile = r.data.player;
       myAccount = r.data.account || null;
       if (r.data.leaderboard) leaderboard = r.data.leaderboard;
+      if (Array.isArray(r.data.clubs)) {
+        clubState.clubs = r.data.clubs;
+        renderClubTab();
+      }
       setOnlineAvailability(true);
       renderAuth();
       renderHubData();
@@ -3526,11 +3530,17 @@ canvas#court {
   }
 
   async function loadClubData() {
+    renderClubTab();
     const res = await apiJson('api/club');
     if (res && res.ok && res.data) {
       clubState = res.data;
       if (res.data.player) myProfile = res.data.player;
       renderClubTab();
+    } else {
+      const errEl = document.getElementById('clubErrText');
+      if (errEl && (!clubState.clubs || !clubState.clubs.length)) {
+        errEl.textContent = '클럽 목록을 불러오지 못했어요. 새로고침 후 다시 열어보세요.';
+      }
     }
   }
 
