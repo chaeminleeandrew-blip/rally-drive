@@ -1388,7 +1388,7 @@ canvas#court {
     { id: 'racket_carbon', type: 'racket', name: '카본 블랙',     price: 120, color: '#1e293b', perk: '스매시 파워 +8%',      stat: { power: 1.08, spin: 1.0,  stam: 1.0 } },
     { id: 'racket_neon',   type: 'racket', name: '네온 퍼플',     price: 220, color: '#a855f7', perk: '톱스핀/횡회전 +12%',    stat: { power: 1.02, spin: 1.12, stam: 1.0 } },
     { id: 'racket_gold',   type: 'racket', name: '챔피언 골드',   price: 380, color: '#f59e0b', perk: '스태미나 회복 +20%',   stat: { power: 1.05, spin: 1.05, stam: 1.20 } },
-    { id: 'racket_gm',     type: 'racket', name: '👑 GM 레전드',   price: 0,   gmOnly: true, color: '#ffd426', perk: 'GM 전용 · 파워+38% 회전+45% 스태미나+60%', stat: { power: 1.38, spin: 1.45, stam: 1.60 } },
+    { id: 'racket_gm',     type: 'racket', name: '👑 GM 레전드',   price: 0,   gmOnly: true, color: '#ffd426', perk: 'GM 전용 · 파워+80% 회전+90% 스태미나+120%', stat: { power: 1.80, spin: 1.90, stam: 2.20 } },
     // Balls
     { id: 'ball_white',    type: 'ball',   name: '3성 화이트',    price: 0,   color: '#ffffff', perk: '기본 공인구' },
     { id: 'ball_cyan',     type: 'ball',   name: '네온 시안',     price: 90,  color: '#38bdf8', perk: '시원한 시안 잔상' },
@@ -2635,17 +2635,17 @@ canvas#court {
     }
     if (state !== 'playing' || ball.lastHitter !== 'ai') return false;
 
+    const eqRacket = getEquippedItem('racket');
+    const stat = (eqRacket && eqRacket.stat) ? eqRacket.stat : { power: 1, spin: 1, stam: 1 };
+    const isGmRacket = Boolean(eqRacket && eqRacket.id === 'racket_gm');
+
     const inZ = ball.z <= -0.68 && ball.z >= -1.78;
     const distX = Math.abs(ball.x - player.x);
-    if (!inZ || distX > 0.33) {
+    if (!inZ || distX > (isGmRacket ? 0.46 : 0.33)) {
       player.swingBuffer = 0.12;
       player.bufferedShot = { kind, dirX };
       return false;
     }
-
-    const eqRacket = getEquippedItem('racket');
-    const stat = (eqRacket && eqRacket.stat) ? eqRacket.stat : { power: 1, spin: 1, stam: 1 };
-    const isGmRacket = Boolean(eqRacket && eqRacket.id === 'racket_gm');
 
     const idealZ = -1.18;
     const zErr = Math.abs(ball.z - idealZ);
@@ -2663,10 +2663,10 @@ canvas#court {
 
     if (kind === 'drive') {
       if (isGmRacket) {
-        techName = isFore ? '👑 GM TOPSPIN!' : '👑 GM CHIQUITA!';
-        baseZ = 5.40; baseVy = 0.85; spinVal = 5.2;
-        sideSpinVal = (isFore ? -1.6 : 2.0) + dirX * 0.6;
-        landingZ = 0.94; shotColor = '#ffd426'; stamCost = 8;
+        techName = isFore ? '👑 GM HYPER DRIVE!' : '👑 GM HYPER CHIQUITA!';
+        baseZ = 7.20; baseVy = 0.72; spinVal = 8.5;
+        sideSpinVal = (isFore ? -3.2 : 3.6) + dirX * 1.1;
+        landingZ = 0.96; shotColor = '#ffd426'; stamCost = 3;
       } else if (isHighBall && player.stamina >= 16) {
         techName = 'SMASH!!'; baseZ = 4.35 * stat.power; baseVy = 0.72; spinVal = 1.4 * stat.spin;
         landingZ = 1.08; shotColor = '#ff4d5e'; stamCost = 18;
@@ -2682,23 +2682,23 @@ canvas#court {
       }
     } else if (kind === 'sidespin') {
       if (isGmRacket) {
-        techName = '👑 GM SNAKE SPIN!'; baseZ = 3.35; baseVy = 1.18; spinVal = 2.6;
-        sideSpinVal = (dirX >= 0 ? -13.5 : 13.5); landingZ = 0.76; shotColor = '#e879f9'; stamCost = 6;
+        techName = '👑 GM ULTRA SNAKE!'; baseZ = 4.50; baseVy = 1.05; spinVal = 4.5;
+        sideSpinVal = (dirX >= 0 ? -22.0 : 22.0); landingZ = 0.78; shotColor = '#e879f9'; stamCost = 2;
       } else {
         techName = 'SIDESPIN'; baseZ = 2.85 * stat.power; baseVy = 1.22; spinVal = 1.6 * stat.spin;
         sideSpinVal = (dirX >= 0 ? -4.8 : 4.8) * stat.spin; landingZ = 0.72; shotColor = '#c084fc'; stamCost = 9;
       }
     } else if (kind === 'chop') {
       if (isGmRacket) {
-        techName = '👑 GM MONSTER CUT!'; baseZ = 2.65; baseVy = 1.28; spinVal = -4.6;
-        sideSpinVal = dirX * 1.2; landingZ = 0.38; shotColor = '#38bdf8'; stamCost = 3;
+        techName = '👑 GM ABYSS CUT!'; baseZ = 3.40; baseVy = 1.16; spinVal = -8.5;
+        sideSpinVal = dirX * 2.4; landingZ = 0.30; shotColor = '#38bdf8'; stamCost = 1;
       } else {
         techName = 'CHOP'; baseZ = 2.05; baseVy = 1.32; spinVal = -1.6 * stat.spin;
         sideSpinVal = dirX * 0.5; landingZ = 0.46; shotColor = '#38bdf8'; stamCost = 4;
       }
     } else {
-      techName = 'BLOCK'; baseZ = 3.05; baseVy = 1.24; spinVal = 0.35;
-      landingZ = 0.85; shotColor = '#ffffff'; stamCost = -10;
+      techName = isGmRacket ? '👑 GM IRON BLOCK!' : 'BLOCK'; baseZ = isGmRacket ? 3.85 : 3.05; baseVy = 1.18; spinVal = isGmRacket ? 0.8 : 0.35;
+      landingZ = 0.85; shotColor = isGmRacket ? '#ffd426' : '#ffffff'; stamCost = isGmRacket ? -22 : -10;
     }
 
     const staminaFactor = player.stamina > 15 ? 1.0 : 0.74;
@@ -2733,7 +2733,7 @@ canvas#court {
       ? Math.max(-0.42, Math.min(0.42, player.x * 0.25 + dirX * 0.40))
       : Math.max(-0.56, Math.min(0.56, player.x * 0.35 + dirX * 0.56));
     const safeLandingZ = Math.min(1.14, landingZ + (timing === 'LATE' ? 0.06 : 0));
-    let flightTime = Math.max(isGmRacket ? 0.14 : 0.18, (safeLandingZ - ball.z) / vz);
+    let flightTime = Math.max(isGmRacket ? 0.09 : 0.18, (safeLandingZ - ball.z) / vz);
     let grav = -5.8 - spinVal * 0.95;
 
     // Solve exact grav & initial vy to clear net AND land accurately inside opponent court
@@ -2746,7 +2746,7 @@ canvas#court {
       if (yNet < yNetMin) {
         const neededDrop = yNetMin - baseLinear;
         const reqGrav = -2 * neededDrop / Math.max(0.002, tNet * (flightTime - tNet));
-        if (reqGrav >= -14.5) {
+        if (reqGrav >= (isGmRacket ? -24.0 : -14.5)) {
           grav = reqGrav;
           spinVal = Math.max(spinVal, (-grav - 5.8) / 0.95);
         } else {
