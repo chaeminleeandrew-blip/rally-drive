@@ -1210,7 +1210,7 @@ canvas#court {
           </div>
           <div class="section-label" style="margin-top:10px;">클럽 멤버</div>
           <div class="list-stack" id="clubMemberList"></div>
-          <div class="section-label" style="margin-top:12px;">🌐 다른 클럽 (누구나 바로 이동 가능)</div>
+          <div class="section-label" style="margin-top:12px;">🌐 전체 클럽 목록 (누구나 자유 가입)</div>
           <div class="list-stack" id="clubListIn"></div>
         </div>
         <div id="clubErrText" style="font-size:12px;font-weight:700;color:var(--danger);margin-top:6px;text-align:center;"></div>
@@ -3478,23 +3478,28 @@ canvas#court {
 
       const listInEl = document.getElementById('clubListIn');
       if (listInEl) {
-        const others = (clubState.clubs || []).filter(c => c.id !== mc.id);
-        listInEl.innerHTML = others.length
-          ? others.map(c => `
-              <div class="list-row">
+        const allClubs = clubState.clubs || [];
+        listInEl.innerHTML = allClubs.length
+          ? allClubs.map(c => {
+              const isMine = c.id === mc.id;
+              return `
+              <div class="list-row ${isMine ? 'me' : ''}">
                 <div class="row-main">
                   <div>
                     <div class="row-name">🛡️ ${escapeHtml(c.name)}</div>
-                    <div class="row-sub">멤버 ${c.member_count}명 · 누구나 가입 가능</div>
+                    <div class="row-sub">멤버 ${c.member_count}명 · ${isMine ? '현재 내 클럽' : '누구나 가입 가능'}</div>
                   </div>
                 </div>
                 <div class="row-right">
                   <span style="margin-right:6px;">${(c.total_xp || 0).toLocaleString()} XP</span>
-                  <button class="mini-btn gold" data-join-club="${escapeHtml(c.id)}">바로 가입</button>
+                  ${isMine
+                    ? '<span class="mini-btn" style="opacity:0.75;cursor:default;">가입됨</span>'
+                    : `<button class="mini-btn gold" data-join-club="${escapeHtml(c.id)}">바로 가입</button>`}
                 </div>
               </div>
-            `).join('')
-          : '<div style="color:var(--muted);font-size:12px;text-align:center;padding:8px;">다른 클럽이 아직 없어요.</div>';
+            `;
+            }).join('')
+          : '<div style="color:var(--muted);font-size:12px;text-align:center;padding:8px;">아직 생성된 클럽이 없어요.</div>';
       }
     } else {
       inBox.classList.add('hidden');
@@ -3577,6 +3582,9 @@ canvas#court {
       clubState = res.data;
       if (res.data.player) myProfile = res.data.player;
       renderClubTab();
+    } else if (res && res.data && res.data.error) {
+      const errEl = document.getElementById('clubErrText');
+      if (errEl) errEl.textContent = res.data.error;
     }
   });
 
