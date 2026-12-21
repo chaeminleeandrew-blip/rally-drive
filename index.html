@@ -1671,6 +1671,10 @@ canvas#court {
       return;
     }
     myAccount = null;
+    if (r && r.ok && r.data && Array.isArray(r.data.clubs)) {
+      clubState.clubs = r.data.clubs;
+      renderClubTab();
+    }
     renderAuth();
     // Static web build: restore the player's saved browser record instead.
     usingLocalProfile = true;
@@ -3458,6 +3462,14 @@ canvas#court {
   });
 
   // --- Club (Clan) UI & Polling ---
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
   let clubPollTimer = null;
   let clubState = { clubs: [], my_club: null, messages: [] };
 
