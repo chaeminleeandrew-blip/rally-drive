@@ -1330,10 +1330,10 @@ canvas#court {
 
   // --- Difficulties & Backend State ---
   const DIFFS = {
-    easy:       { label: 'Easy',       speed: 0.98, aiSpeed: 1.75, aiSpread: 0.45, aiErr: 0.14,  aiDrive: 0.08 },
-    normal:     { label: 'Normal',     speed: 1.20, aiSpeed: 2.65, aiSpread: 0.62, aiErr: 0.08,  aiDrive: 0.20 },
-    hard:       { label: 'Hard',       speed: 1.42, aiSpeed: 3.85, aiSpread: 0.76, aiErr: 0.045, aiDrive: 0.32 },
-    impossible: { label: 'Impossible', speed: 1.65, aiSpeed: 5.40, aiSpread: 0.88, aiErr: 0.025, aiDrive: 0.42 }
+    easy:       { label: 'Easy',       speed: 1.02, aiSpeed: 2.15, aiSpread: 0.52, aiErr: 0.09,  aiDrive: 0.12 },
+    normal:     { label: 'Normal',     speed: 1.28, aiSpeed: 3.45, aiSpread: 0.70, aiErr: 0.04,  aiDrive: 0.28 },
+    hard:       { label: 'Hard',       speed: 1.52, aiSpeed: 5.30, aiSpread: 0.84, aiErr: 0.015, aiDrive: 0.42 },
+    impossible: { label: 'Impossible', speed: 1.76, aiSpeed: 8.10, aiSpread: 0.94, aiErr: 0.005, aiDrive: 0.55 }
   };
 
   let mode = localStorage.getItem('rally_mode') || 'match';
