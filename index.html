@@ -1172,13 +1172,8 @@ canvas#court {
       <!-- Tab: Club (Clan) -->
       <div class="tab-panel" id="tab-club">
         <div id="clubOutBox">
-          <div class="duel-box">
-            <div class="section-label">초대코드로 클럽 가입</div>
-            <div class="input-row">
-              <input class="text-input" id="clubCodeInput" placeholder="초대코드 6자리 (예: 2WFC3T)" maxlength="8">
-              <button class="mini-btn gold" id="btnJoinClub">가입</button>
-            </div>
-          </div>
+          <div class="section-label">🌐 전체 클럽 목록 (누구나 자유 가입)</div>
+          <div class="list-stack" id="clubList" style="margin-bottom:12px;"></div>
           <div class="duel-box">
             <div class="section-label">새 클럽 만들기</div>
             <div class="input-row">
@@ -1186,8 +1181,13 @@ canvas#court {
               <button class="mini-btn" id="btnCreateClub" style="background:var(--accent);color:#090d1a;font-weight:800;">생성</button>
             </div>
           </div>
-          <div class="section-label">전체 클럽 목록</div>
-          <div class="list-stack" id="clubList"></div>
+          <div class="duel-box">
+            <div class="section-label">초대코드로 바로 가입 (선택)</div>
+            <div class="input-row">
+              <input class="text-input" id="clubCodeInput" placeholder="초대코드 6자리 (예: 2WFC3T)" maxlength="8">
+              <button class="mini-btn gold" id="btnJoinClub">가입</button>
+            </div>
+          </div>
         </div>
         <div id="clubInBox" class="hidden">
           <div class="duel-box" style="margin-bottom:10px;">
@@ -1210,6 +1210,8 @@ canvas#court {
           </div>
           <div class="section-label" style="margin-top:10px;">클럽 멤버</div>
           <div class="list-stack" id="clubMemberList"></div>
+          <div class="section-label" style="margin-top:12px;">🌐 다른 클럽 (누구나 바로 이동 가능)</div>
+          <div class="list-stack" id="clubListIn"></div>
         </div>
         <div id="clubErrText" style="font-size:12px;font-weight:700;color:var(--danger);margin-top:6px;text-align:center;"></div>
       </div>
@@ -3473,6 +3475,27 @@ canvas#court {
           <div class="row-right">${(m.xp || 0).toLocaleString()} XP</div>
         </div>
       `).join('');
+
+      const listInEl = document.getElementById('clubListIn');
+      if (listInEl) {
+        const others = (clubState.clubs || []).filter(c => c.id !== mc.id);
+        listInEl.innerHTML = others.length
+          ? others.map(c => `
+              <div class="list-row">
+                <div class="row-main">
+                  <div>
+                    <div class="row-name">🛡️ ${escapeHtml(c.name)}</div>
+                    <div class="row-sub">멤버 ${c.member_count}명 · 누구나 가입 가능</div>
+                  </div>
+                </div>
+                <div class="row-right">
+                  <span style="margin-right:6px;">${(c.total_xp || 0).toLocaleString()} XP</span>
+                  <button class="mini-btn gold" data-join-club="${escapeHtml(c.id)}">바로 가입</button>
+                </div>
+              </div>
+            `).join('')
+          : '<div style="color:var(--muted);font-size:12px;text-align:center;padding:8px;">다른 클럽이 아직 없어요.</div>';
+      }
     } else {
       inBox.classList.add('hidden');
       outBox.classList.remove('hidden');
@@ -3484,12 +3507,12 @@ canvas#court {
               <div class="row-main">
                 <div>
                   <div class="row-name">🛡️ ${escapeHtml(c.name)}</div>
-                  <div class="row-sub">멤버 ${c.member_count}명 · 코드 ${escapeHtml(c.code)}</div>
+                  <div class="row-sub">멤버 ${c.member_count}명 · 누구나 가입 가능</div>
                 </div>
               </div>
               <div class="row-right">
                 <span style="margin-right:6px;">${(c.total_xp || 0).toLocaleString()} XP</span>
-                <button class="mini-btn gold" data-join-club="${escapeHtml(c.id)}">가입</button>
+                <button class="mini-btn gold" data-join-club="${escapeHtml(c.id)}">바로 가입</button>
               </div>
             </div>
           `).join('')
@@ -3542,7 +3565,7 @@ canvas#court {
     }
   });
 
-  document.getElementById('clubList').addEventListener('click', async (e) => {
+  document.getElementById('tab-club').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-join-club]');
     if (!btn) return;
     const res = await apiJson('api/club', {
