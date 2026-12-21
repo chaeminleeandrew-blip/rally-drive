@@ -1585,13 +1585,28 @@ canvas#court {
     return { player: p, leaderboard: buildLocalLeaderboard(), reward: { xp: xpGain, coins: coinGain } };
   }
 
+  const SESSION_TOKEN_KEY = 'rally_drive_session_token_v1';
+  try {
+    const h = String(window.location.hash || '');
+    if (h.includes('rd_token=')) {
+      const m = h.match(/rd_token=([^&]+)/);
+      if (m && m[1]) {
+        localStorage.setItem(SESSION_TOKEN_KEY, decodeURIComponent(m[1]));
+      }
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  } catch (_) {}
+
   // Every backend call goes through here. Sends the persistent X-User-Id header so the server
   // creates/looks up this player's profile in the DB. Returns null when the response is not JSON
   // (for example a static host answering 404 for /api/...), so the caller can fall back to localStorage.
   async function apiJson(path, options) {
     try {
       const opts = Object.assign({}, options || {});
-      opts.headers = Object.assign({}, opts.headers || {}, { 'X-User-Id': USER_ID });
+      const tok = localStorage.getItem(SESSION_TOKEN_KEY) || '';
+      const extraHeaders = { 'X-User-Id': USER_ID };
+      if (tok) extraHeaders['X-Session-Token'] = tok;
+      opts.headers = Object.assign({}, opts.headers || {}, extraHeaders);
       const res = await fetch(path, opts);
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (!ct.includes('application/json')) return null;
@@ -3681,6 +3696,7 @@ canvas#court {
   if (btnLogout) {
     btnLogout.addEventListener('click', async () => {
       await apiJson('api/auth/logout', { method: 'POST' });
+      try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch (_) {}
       myAccount = null;
       renderAuth();
       await fetchMe();
