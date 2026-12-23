@@ -914,11 +914,194 @@ canvas#court {
 .login-gate-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 14px 18px; border-radius: 12px; background: #fff; color: #0f172a; font-size: 15px; font-weight: 800; text-decoration: none; box-shadow: 0 8px 24px rgba(0,0,0,0.35); transition: transform 0.12s ease; }
 .login-gate-btn:active { transform: scale(0.98); }
 .login-gate-btn .g-mark { width: 20px; height: 20px; border-radius: 50%; background: #4285F4; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 900; }
+
+/* ===== Lighting FX: 8 toggleable effects (cheap composite layers only, no backdrop-filter) ===== */
+.fx-grade, .fx-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fx-grade {
+  z-index: 3;
+  background:
+    radial-gradient(ellipse at 50% 44%, rgba(255, 208, 144, 0.10) 0%, rgba(160, 120, 255, 0.05) 38%, rgba(14, 20, 60, 0.16) 100%),
+    linear-gradient(180deg, rgba(90, 130, 255, 0.10) 0%, rgba(120, 90, 220, 0.02) 32%, rgba(255, 150, 60, 0.06) 70%, rgba(255, 190, 110, 0.10) 100%);
+}
+.fx-vignette {
+  z-index: 4;
+  background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 40%, rgba(5, 3, 14, 0.32) 72%, rgba(2, 1, 8, 0.74) 100%);
+}
+.fx-grade.hidden, .fx-vignette.hidden { display: none !important; }
+
+.fx-fab-wrap {
+  position: absolute;
+  left: 8px;
+  top: 44%;
+  z-index: 20;
+}
+.fx-fab {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 224, 130, 0.45);
+  background: rgba(16, 12, 34, 0.88);
+  color: #ffe98a;
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  padding: 0;
+}
+.fx-fab:active { transform: scale(0.93); }
+.fx-fab::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  border: 1.5px solid rgba(16, 12, 34, 0.95);
+}
+.fx-fab.fx-off::after { background: #6b7280; }
+
+.fx-panel {
+  position: absolute;
+  left: 0;
+  top: 44px;
+  width: 206px;
+  background: rgba(16, 12, 34, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  color: var(--text);
+}
+.fx-panel.hidden { display: none !important; }
+.fx-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffe98a;
+  margin-bottom: 6px;
+}
+.fx-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+.fx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+}
+.fx-row:first-child { border-top: none; }
+.fx-row-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.fx-row-label small {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.fx-switch {
+  position: relative;
+  width: 34px;
+  height: 19px;
+  flex: 0 0 34px;
+}
+.fx-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.fx-switch .slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.15s;
+}
+.fx-switch .slider::after {
+  content: '';
+  position: absolute;
+  left: 2.5px;
+  top: 2.5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.fx-switch input:checked + .slider {
+  background: linear-gradient(90deg, #f59e0b, #ffd426);
+}
+.fx-switch input:checked + .slider::after { transform: translateX(15px); }
+.fx-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.fx-actions button {
+  flex: 1;
+  padding: 6px 2px;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e8ecff;
+  cursor: pointer;
+}
+.fx-actions button:active { transform: scale(0.95); }
 </style>
 </head>
 <body>
 <div class="app">
   <canvas id="court"></canvas>
+  <div class="fx-grade" id="fxGrade" aria-hidden="true"></div>
+  <div class="fx-vignette" id="fxVignette" aria-hidden="true"></div>
+
+  <!-- 조명 효과 토글 (기본 접힘) -->
+  <div class="fx-fab-wrap" id="fxFabWrap">
+    <button class="fx-fab" id="fxFab" type="button" aria-label="조명 효과 설정" aria-expanded="false" title="조명 효과">💡</button>
+    <div class="fx-panel hidden" id="fxPanel" role="dialog" aria-label="조명 효과">
+      <div class="fx-panel-head">
+        <span>💡 조명 효과</span>
+        <button class="fx-close" id="fxClose" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="fx-list" id="fxList"></div>
+      <div class="fx-actions">
+        <button id="fxAllOn" type="button">전체 켜기</button>
+        <button id="fxAllOff" type="button">전체 끄기</button>
+        <button id="fxReset" type="button">기본값</button>
+      </div>
+    </div>
+  </div>
 
   <div class="hud-top">
     <div class="hud-left">
@@ -1293,6 +1476,125 @@ canvas#court {
   // --- Offscreen static background cache (eliminates per-frame gradient/crowd lag!) ---
   const bgCanvas = document.createElement('canvas');
   const bgCtx = bgCanvas.getContext('2d');
+
+  // --- Lighting FX: 8 toggleable visual effects (visual only, no gameplay impact) ---
+  const FX_STORAGE_KEY = 'rally_fx_v1';
+  const FX_DEFAULTS = { shadow: true, rim: true, rays: true, bloom: true, fog: true, particles: true, vignette: true, grade: true };
+  const FX_META = [
+    { key: 'shadow',    icon: '🌑', label: '그림자',     desc: '테이블·공·라켓·선수 접촉 그림자' },
+    { key: 'rim',       icon: '✨', label: '림 라이트',  desc: '공·라켓·테이블 모서리 하이라이트' },
+    { key: 'rays',      icon: '🔆', label: '빛줄기',     desc: '상단 조명에서 내려오는 빛줄기' },
+    { key: 'bloom',     icon: '💫', label: '블룸',       desc: '공·링·스파크·득점 발광' },
+    { key: 'fog',       icon: '🌫️', label: '안개',       desc: '아레나 깊이 안개·원근 페이드' },
+    { key: 'particles', icon: '✴️', label: '빛 입자',    desc: '공기 중에 떠다니는 미세 빛 입자' },
+    { key: 'vignette',  icon: '🕶️', label: '비네트',     desc: '가장자리를 살짝 어둡게 눌러 집중' },
+    { key: 'grade',     icon: '🎨', label: '색 보정',    desc: '시네마틱 톤·따뜻함/차가움 보정' }
+  ];
+  let fx = (() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(FX_STORAGE_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        const out = { ...FX_DEFAULTS };
+        for (const k of Object.keys(FX_DEFAULTS)) if (typeof raw[k] === 'boolean') out[k] = raw[k];
+        return out;
+      }
+    } catch (_) {}
+    return { ...FX_DEFAULTS };
+  })();
+  function saveFx() {
+    try { localStorage.setItem(FX_STORAGE_KEY, JSON.stringify(fx)); } catch (_) {}
+  }
+  function hexToRgba(hex, a) {
+    if (typeof hex !== 'string') return 'rgba(255,255,255,' + a + ')';
+    let h = hex.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    const n = parseInt(h, 16);
+    if (h.length < 6 || !isFinite(n)) return 'rgba(255,255,255,' + a + ')';
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  // Cached light layers (rebuilt on resize only, drawn with a single drawImage per frame)
+  const raysCanvas = document.createElement('canvas');
+  const raysCtx = raysCanvas.getContext('2d');
+  const fogCanvas = document.createElement('canvas');
+  const fogCtx = fogCanvas.getContext('2d');
+
+  // Light dust particles drifting in the arena air (screen-space, normalized 0..1)
+  const AIR_COUNT = 26;
+  const airParticles = [];
+  for (let i = 0; i < AIR_COUNT; i++) {
+    airParticles.push({
+      x: Math.random(), y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.010, vy: -(0.010 + Math.random() * 0.018),
+      r: 0.9 + Math.random() * 1.7, phase: Math.random() * Math.PI * 2,
+      tw: 0.7 + Math.random() * 1.5, warm: Math.random() < 0.6
+    });
+  }
+
+  function buildLightCaches() {
+    // --- God rays: diagonal volumetric beams from top arena lamps ---
+    raysCanvas.width = Math.round(W * DPR);
+    raysCanvas.height = Math.round(H * DPR);
+    raysCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    raysCtx.clearRect(0, 0, W, H);
+    raysCtx.globalCompositeOperation = 'lighter';
+    const beams = [
+      { tx: 0.14, dx: 0.16,  w0: 12, w1: 96,  a: 0.15, c: '160,190,255' },
+      { tx: 0.36, dx: 0.20,  w0: 16, w1: 120, a: 0.19, c: '186,170,255' },
+      { tx: 0.58, dx: 0.10,  w0: 14, w1: 108, a: 0.16, c: '150,210,255' },
+      { tx: 0.80, dx: 0.06,  w0: 12, w1: 92,  a: 0.14, c: '200,180,255' },
+      { tx: 0.95, dx: -0.10, w0: 10, w1: 80,  a: 0.11, c: '170,200,255' }
+    ];
+    for (const bm of beams) {
+      const x0 = bm.tx * W, x1 = x0 + bm.dx * W;
+      const y0 = -12, y1 = H * 0.82;
+      const g = raysCtx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, 'rgba(' + bm.c + ',' + bm.a + ')');
+      g.addColorStop(0.45, 'rgba(' + bm.c + ',' + (bm.a * 0.55) + ')');
+      g.addColorStop(1, 'rgba(' + bm.c + ',0)');
+      raysCtx.fillStyle = g;
+      raysCtx.beginPath();
+      raysCtx.moveTo(x0 - bm.w0 * 0.5, y0);
+      raysCtx.lineTo(x0 + bm.w0 * 0.5, y0);
+      raysCtx.lineTo(x1 + bm.w1 * 0.5, y1);
+      raysCtx.lineTo(x1 - bm.w1 * 0.5, y1);
+      raysCtx.closePath();
+      raysCtx.fill();
+    }
+    // Lamp glows along the top edge
+    for (const bm of beams) {
+      const gx = bm.tx * W, gy = -4;
+      const rg = raysCtx.createRadialGradient(gx, gy, 0, gx, gy, 54);
+      rg.addColorStop(0, 'rgba(230,225,255,0.50)');
+      rg.addColorStop(0.4, 'rgba(170,160,255,0.18)');
+      rg.addColorStop(1, 'rgba(120,110,255,0)');
+      raysCtx.fillStyle = rg;
+      raysCtx.beginPath();
+      raysCtx.arc(gx, gy, 54, 0, Math.PI * 2);
+      raysCtx.fill();
+    }
+    raysCtx.globalCompositeOperation = 'source-over';
+
+    // --- Depth fog: haze band at horizon + floor distance fade ---
+    fogCanvas.width = Math.round(W * DPR);
+    fogCanvas.height = Math.round(H * DPR);
+    fogCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    fogCtx.clearRect(0, 0, W, H);
+    const horizonY = H * 0.28;
+    const haze = fogCtx.createRadialGradient(W * 0.5, horizonY + 6, 0, W * 0.5, horizonY + 6, Math.max(W * 0.72, H * 0.34));
+    haze.addColorStop(0, 'rgba(170,140,255,0.26)');
+    haze.addColorStop(0.45, 'rgba(120,95,215,0.12)');
+    haze.addColorStop(1, 'rgba(60,40,130,0)');
+    fogCtx.fillStyle = haze;
+    fogCtx.fillRect(0, 0, W, H);
+    const floorFade = fogCtx.createLinearGradient(0, horizonY, 0, H);
+    floorFade.addColorStop(0, 'rgba(140,110,230,0.16)');
+    floorFade.addColorStop(0.28, 'rgba(60,40,130,0.08)');
+    floorFade.addColorStop(0.7, 'rgba(12,8,30,0.10)');
+    floorFade.addColorStop(1, 'rgba(6,4,18,0.24)');
+    fogCtx.fillStyle = floorFade;
+    fogCtx.fillRect(0, horizonY, W, H - horizonY);
+  }
 
   // --- Audio ---
   let audioCtx = null;
@@ -1885,9 +2187,84 @@ canvas#court {
     canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     buildBackgroundCache();
+    buildLightCaches();
   }
   window.addEventListener('resize', resize);
   resize();
+
+  // --- Lighting FX UI ---
+  function applyFx() {
+    const vg = document.getElementById('fxVignette');
+    const gr = document.getElementById('fxGrade');
+    if (vg) vg.classList.toggle('hidden', !fx.vignette);
+    if (gr) gr.classList.toggle('hidden', !fx.grade);
+    const fab = document.getElementById('fxFab');
+    if (fab) fab.classList.toggle('fx-off', !FX_META.some(m => fx[m.key]));
+  }
+  function refreshFxInputs() {
+    document.querySelectorAll('#fxList input[type="checkbox"]').forEach((inp, i) => {
+      if (FX_META[i]) inp.checked = !!fx[FX_META[i].key];
+    });
+  }
+  function initFxUI() {
+    const list = document.getElementById('fxList');
+    const panel = document.getElementById('fxPanel');
+    const fab = document.getElementById('fxFab');
+    if (!list || !panel || !fab) return;
+    list.innerHTML = '';
+    for (const m of FX_META) {
+      const row = document.createElement('label');
+      row.className = 'fx-row';
+      const label = document.createElement('span');
+      label.className = 'fx-row-label';
+      label.textContent = m.icon + ' ' + m.label;
+      const small = document.createElement('small');
+      small.textContent = m.desc;
+      label.appendChild(small);
+      const sw = document.createElement('span');
+      sw.className = 'fx-switch';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = !!fx[m.key];
+      input.setAttribute('aria-label', m.label);
+      input.addEventListener('change', () => {
+        fx[m.key] = input.checked;
+        saveFx();
+        applyFx();
+      });
+      const slider = document.createElement('span');
+      slider.className = 'slider';
+      sw.appendChild(input);
+      sw.appendChild(slider);
+      row.appendChild(label);
+      row.appendChild(sw);
+      list.appendChild(row);
+    }
+    const setOpen = (open) => {
+      panel.classList.toggle('hidden', !open);
+      fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    fab.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setOpen(panel.classList.contains('hidden'));
+    });
+    document.getElementById('fxClose').addEventListener('click', () => setOpen(false));
+    const setMany = (val) => {
+      for (const m of FX_META) fx[m.key] = val;
+      refreshFxInputs();
+      saveFx();
+      applyFx();
+    };
+    document.getElementById('fxAllOn').addEventListener('click', () => setMany(true));
+    document.getElementById('fxAllOff').addEventListener('click', () => setMany(false));
+    document.getElementById('fxReset').addEventListener('click', () => {
+      fx = { ...FX_DEFAULTS };
+      refreshFxInputs();
+      saveFx();
+      applyFx();
+    });
+    applyFx();
+  }
 
   let rankFilter = 'all';
   document.querySelectorAll('#rankFilterGrid .choice-btn').forEach(btn => {
@@ -3107,28 +3484,74 @@ canvas#court {
   }
 
   // --- Rendering ---
+  function drawGroundShadow(x, z, dir) {
+    const base = project(x, -0.75, z);
+    const sc = base.s;
+    // wide soft penumbra
+    ctx.fillStyle = 'rgba(4, 2, 14, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(base.x + dir * sc * 0.02, base.y + 1, sc * 0.19, sc * 0.062, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // tight contact core
+    ctx.fillStyle = 'rgba(4, 2, 14, 0.40)';
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y, sc * 0.115, sc * 0.04, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // racket-side cast shadow
+    ctx.fillStyle = 'rgba(4, 2, 14, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(base.x + dir * sc * 0.07, base.y - sc * 0.008, sc * 0.095, sc * 0.03, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawCourt() {
     ctx.drawImage(bgCanvas, 0, 0, W, H);
+    if (fx.fog) ctx.drawImage(fogCanvas, 0, 0, W, H);
+    if (fx.rays) ctx.drawImage(raysCanvas, 0, 0, W, H);
     ctx.save();
     if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 
+    if (fx.shadow) drawGroundShadow(ai.x, ai.z, ai.vx >= 0 ? 1 : -1);
     drawCharacter(ai.x, ai.z, false, ai.swingTimer, ai.swingType, ai.tossTimer, ai.vx, 'drive', '#dc2626');
 
     const eqTable = getEquippedItem('table') || { top: '#114bc4', bot: '#2979ff', side: '#082463' };
 
-    // Table floor shadow
+    // Table floor shadow (layered soft penumbra when shadow FX is on)
     const sTL = project(-TW, -0.75, TL), sTR = project(TW, -0.75, TL);
     const sBR = project(TW, -0.75, -TL), sBL = project(-TW, -0.75, -TL);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
+    if (fx.shadow) {
+      for (const [pad, alpha] of [[0.13, 0.13], [0.07, 0.18], [0.035, 0.20]]) {
+        const a = project(-TW - pad, -0.75, TL + pad), b = project(TW + pad, -0.75, TL + pad);
+        const c = project(TW + pad, -0.75, -TL - pad), d = project(-TW - pad, -0.75, -TL - pad);
+        ctx.fillStyle = 'rgba(0, 0, 0, ' + alpha + ')';
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.fillStyle = fx.shadow ? 'rgba(0, 0, 0, 0.52)' : 'rgba(0, 0, 0, 0.40)';
     ctx.beginPath();
     ctx.moveTo(sTL.x, sTL.y); ctx.lineTo(sTR.x, sTR.y);
     ctx.lineTo(sBR.x, sBR.y); ctx.lineTo(sBL.x, sBL.y);
     ctx.closePath(); ctx.fill();
 
+    // Leg contact shadows
+    const legSpots = [[-TW * 0.82, TL * 0.78], [TW * 0.82, TL * 0.78], [-TW * 0.82, -TL * 0.78], [TW * 0.82, -TL * 0.78]];
+    if (fx.shadow) {
+      for (const [lx, lz] of legSpots) {
+        const foot = project(lx, -0.75, lz);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(foot.x, foot.y + 1, Math.max(4, foot.s * 0.085), Math.max(1.6, foot.s * 0.03), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // Legs
     ctx.strokeStyle = '#141828';
     ctx.lineWidth = 5;
-    for (const [lx, lz] of [[-TW * 0.82, TL * 0.78], [TW * 0.82, TL * 0.78], [-TW * 0.82, -TL * 0.78], [TW * 0.82, -TL * 0.78]]) {
+    for (const [lx, lz] of legSpots) {
       const top = project(lx, -0.05, lz), bot = project(lx, -0.75, lz);
       ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(bot.x, bot.y); ctx.stroke();
     }
@@ -3165,6 +3588,39 @@ canvas#court {
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    // Rim light on table edges + corner glints
+    if (fx.rim) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const rimGrad = ctx.createLinearGradient(tBL.x, tBL.y, tTR.x, tTR.y);
+      rimGrad.addColorStop(0, 'rgba(120, 190, 255, 0.75)');
+      rimGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.34)');
+      rimGrad.addColorStop(1, 'rgba(255, 214, 150, 0.72)');
+      ctx.strokeStyle = rimGrad;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(tBL.x, tBL.y); ctx.lineTo(tBR.x, tBR.y);
+      ctx.lineTo(tTR.x, tTR.y);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(170, 215, 255, 0.5)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tTL.x, tTL.y); ctx.lineTo(tTR.x, tTR.y);
+      ctx.lineTo(tBR.x, tBR.y);
+      ctx.stroke();
+      for (const c of [tTL, tTR, tBL, tBR]) {
+        const gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 11);
+        gr.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
+        gr.addColorStop(0.4, 'rgba(170, 215, 255, 0.2)');
+        gr.addColorStop(1, 'rgba(170, 215, 255, 0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     const cTop = project(0, 0, TL), cBot = project(0, 0, -TL);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
     ctx.lineWidth = 1.5;
@@ -3182,11 +3638,32 @@ canvas#court {
     ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.moveTo(nL1.x, nL1.y); ctx.lineTo(nR1.x, nR1.y); ctx.stroke();
 
+    if (fx.bloom) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(190, 225, 255, 0.42)';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(nL1.x, nL1.y); ctx.lineTo(nR1.x, nR1.y); ctx.stroke();
+      ctx.restore();
+    }
+
     for (const rg of rings) {
       const p = project(rg.x, rg.y, rg.z);
       const frac = 1 - rg.life / rg.maxLife;
       const rad = Math.max(4, p.s * (rg.r + (rg.maxR - rg.r) * frac));
-      ctx.globalAlpha = Math.max(0, rg.life / rg.maxLife);
+      const ringAlpha = Math.max(0, rg.life / rg.maxLife);
+      if (fx.bloom) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = ringAlpha * 0.55;
+        ctx.strokeStyle = rg.color;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, rad, rad * 0.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.globalAlpha = ringAlpha;
       ctx.strokeStyle = rg.color;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -3198,9 +3675,19 @@ canvas#court {
     const shY = Math.abs(ball.x) <= TW && Math.abs(ball.z) <= TL ? 0 : -0.75;
     const bSh = project(ball.x, shY, ball.z);
     const shR = Math.max(2, bSh.s * 0.025 * Math.max(0.45, 1 - ball.y * 0.6));
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    if (fx.shadow) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(bSh.x, bSh.y, shR * 2.9, shR * 1.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(bSh.x, bSh.y, shR * 1.85, shR * 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = fx.shadow ? 'rgba(0, 0, 0, 0.50)' : 'rgba(0, 0, 0, 0.38)';
     ctx.beginPath();
-    ctx.ellipse(bSh.x, bSh.y, shR * 1.25, shR * 0.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(bSh.x, bSh.y, shR * (fx.shadow ? 1.4 : 1.25), shR * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
     for (let i = 0; i < ball.trail.length; i++) {
@@ -3232,20 +3719,83 @@ canvas#court {
         ctx.beginPath(); ctx.arc(bp.x, bp.y, rr, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
       }
     }
+    // Ball bloom: additive halo behind the ball
+    if (fx.bloom) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glowCol = ball.color === '#ffffff' ? '#fff0c8' : ball.color;
+      const glowR = Math.max(16, br * 5.2);
+      const gg = ctx.createRadialGradient(bp.x, bp.y, br * 0.4, bp.x, bp.y, glowR);
+      gg.addColorStop(0, hexToRgba(glowCol, 0.55));
+      gg.addColorStop(0.35, hexToRgba(glowCol, 0.20));
+      gg.addColorStop(1, hexToRgba(glowCol, 0));
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.arc(bp.x, bp.y, glowR, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
     ctx.fillStyle = ball.color;
     ctx.beginPath(); ctx.arc(bp.x, bp.y, br, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1; ctx.stroke();
 
+    // Ball rim light: specular + cool edge rim + outer glow stroke
+    if (fx.rim) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(70, 105, 200, 0.32)';
+      ctx.lineWidth = Math.max(1, br * 0.30);
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, br * 0.80, -0.15, 1.05);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.beginPath();
+      ctx.arc(bp.x - br * 0.34, bp.y - br * 0.34, Math.max(1, br * 0.30), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(180, 220, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, br + 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const eqRacket = getEquippedItem('racket');
+    if (fx.shadow) drawGroundShadow(player.x, player.z, player.vx >= 0 ? 1 : -1);
     drawCharacter(player.x, player.z, true, player.swingTimer, player.swingType, player.tossTimer, player.vx, player.shotKind, eqRacket ? eqRacket.color : '#ef4444');
 
     for (const sp of sparks) {
       const p = project(sp.x, sp.y, sp.z);
-      ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+      const spAlpha = Math.max(0, sp.life / sp.maxLife);
+      if (fx.bloom) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = spAlpha * 0.55;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = spAlpha;
       ctx.fillStyle = sp.color;
       ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Floating light dust particles
+    if (fx.particles) {
+      const pt = performance.now() * 0.001;
+      ctx.save();
+      for (const ap of airParticles) {
+        const twinkle = 0.5 + 0.5 * Math.sin(pt * ap.tw + ap.phase);
+        const depth = 0.5 + 0.5 * ap.y;
+        ctx.globalAlpha = (0.20 + 0.42 * twinkle) * depth;
+        ctx.fillStyle = ap.warm ? '#ffe6a8' : '#bfe0ff';
+        const sway = Math.sin(pt * 0.45 + ap.phase) * 9;
+        ctx.beginPath();
+        ctx.arc(ap.x * W + sway, ap.y * H, ap.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     for (const pop of popups) {
       const p = project(pop.x, pop.y, pop.z);
@@ -3339,6 +3889,33 @@ canvas#court {
     ctx.fill();
     ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2; ctx.stroke();
 
+    // Racket + head rim light
+    if (fx.rim) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const rcx = handX + side * 4, rcy = handY - 5;
+      const rrx = Math.max(4, sc * 0.055), rry = Math.max(5, sc * 0.072);
+      const rrot = swingFrac * 0.65 * side;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(rcx, rcy, rrx, rry, rrot, Math.PI * 1.05, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(racketColor, 0.35);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(rcx, rcy, rrx + 2.2, rry + 2.2, rrot, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = 'rgba(200, 230, 255, 0.5)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, hr * 0.92, Math.PI * 1.1, Math.PI * 1.7);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -3361,6 +3938,15 @@ canvas#court {
     for (let i = rings.length - 1; i >= 0; i--) {
       rings[i].life -= dt;
       if (rings[i].life <= 0) rings.splice(i, 1);
+    }
+
+    if (fx.particles) {
+      for (const ap of airParticles) {
+        ap.x += ap.vx * dt;
+        ap.y += ap.vy * dt;
+        if (ap.y < -0.02) { ap.y = 1.02; ap.x = Math.random(); }
+        if (ap.x < -0.02) ap.x = 1.02; else if (ap.x > 1.02) ap.x = -0.02;
+      }
     }
 
     drawCourt();
@@ -3942,6 +4528,7 @@ canvas#court {
   renderHubData();
   fetchMe();
   updateHUD();
+  initFxUI();
   requestAnimationFrame(loop);
 })();
 </script>
